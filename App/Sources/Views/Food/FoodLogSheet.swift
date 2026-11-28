@@ -85,7 +85,7 @@ struct FoodLogSheet: View {
         .animation(reduceMotion ? Theme.Motion.fadeReduced : Theme.Motion.springBanner, value: stage)
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(Theme.Radius.banner)
+        .presentationCornerRadius(28)  // AC 135: 28 pt sheet top radius
         .presentationBackground(Theme.Colors.bgCanvas)
         .overlay { ToastOverlay() }
         .task { await begin() }
@@ -137,7 +137,8 @@ struct FoodLogSheet: View {
             await capture.stop()
             let text = capture.transcript
             guard !text.isEmpty else { stage = .type(.heard); return }
-            let est = estimator ?? (await FoodLog.shared.estimator())
+            let est: MealEstimator
+            if let loaded = estimator { est = loaded } else { est = await FoodLog.shared.estimator() }
             estimator = est
             let result = await MealUnderstanding.estimate(text, with: est)
             show(result, transcript: text)
@@ -186,7 +187,7 @@ struct FoodLogSheet: View {
             Text("A one-time speech download. Stays on your iPhone.")
                 .font(.body).foregroundStyle(Theme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ProgressLine(fraction: p)
+            ProgressLine(fraction: p, height: Theme.Size.restLine)
                 .padding(.top, Theme.Spacing.s7)
                 .accessibilityLabel("Downloading, \(Int(p * 100)) percent")
             Spacer(minLength: Theme.Spacing.s6)
@@ -248,10 +249,17 @@ struct FoodLogSheet: View {
     @ViewBuilder private var followUp: some View {
         if let q = estimate?.followUps.first {
             VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                let total = min(MealEstimator.maxFollowUps, questionsAsked + (estimate?.followUps.count ?? 1))
+                if total > 1 {
+                    Text("Question \(questionsAsked + 1) of \(total)")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.Colors.textSecondary)
+                }
                 Text(q.title).font(Theme.Fonts.title).foregroundStyle(Theme.Colors.textPrimary)
-                Text("This helps the estimate. You can change it later.")
-                    .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let phrase = estimate?.items.first(where: { $0.id == q.itemID })?.spoken.phrase, !phrase.isEmpty {
+                    Text("From “\(phrase)”.")
+                        .font(.body).foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: Theme.Spacing.s2) {
                     ForEach(q.options) { option in
                         let selected = chosenChip == option.label
@@ -297,6 +305,10 @@ struct FoodLogSheet: View {
                     }
                 }
                 Spacer(minLength: 0)
+                Text("Not sure uses a standard serving, still marked “about”.")
+                    .font(.footnote).foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, Theme.Spacing.s4)
             }
         } else {
             parsed
@@ -342,7 +354,7 @@ struct FoodLogSheet: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 if savedMeal == nil {
-                    Button("Save", action: save)
+                    Button(savedMeal == nil ? "Save meal" : "Save", action: save)
                         .buttonStyle(PrimaryButtonStyle())
                         .padding(.vertical, Theme.Spacing.s4)
                 }

@@ -79,7 +79,8 @@ enum Fixtures {
         switch frame {
         case _ where frame.hasPrefix("fl-"):
             FoodFixtures.seed(container.mainContext, settings: settings)
-            if frame == "fl-01d-today-active" {
+            if frame == "fl-16-log" {
+                // Log with today's meals saved: still no protein, meals or mic (AC 124).
                 b.history(weeks: 3)
                 workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
             }
@@ -368,8 +369,9 @@ struct FixtureRoot: View {
 
     @ViewBuilder private var content: some View {
         switch frame {
-        case "fl-01d-today-active":
+        case "fl-16-log":
             if let w = Fixtures.workout { RootView(workout: w) }
+        case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
         case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
@@ -391,7 +393,7 @@ struct FixtureRoot: View {
                 NavigationStack { WorkoutDetailView(workout: w) }
             }
 
-        case "11-settings", "fl-12-settings": SettingsView()
+        case "11-settings", "fl-14-settings": SettingsView()
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
         default: RootView()
         }

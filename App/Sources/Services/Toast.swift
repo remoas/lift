@@ -66,6 +66,8 @@ struct ToastOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(ToastCenter.self) private var toasts
+    /// Extra room above a floating control (the Food tab's mic pill).
+    var lift: CGFloat = 0
 
     var body: some View {
         VStack {
@@ -92,7 +94,7 @@ struct ToastOverlay: View {
                 .frame(minHeight: 52)
                 .background(Theme.Colors.textPrimary, in: .continuous(Theme.Radius.button))
                 .padding(.horizontal, Theme.Spacing.s3)
-                .padding(.bottom, 96)
+                .padding(.bottom, 96 + lift)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .gesture(DragGesture().onEnded { if $0.translation.height > 20 { toasts.dismiss() } })
             }

@@ -16,6 +16,17 @@ public enum EstimateText {
     /// "about 18 g" (a meal row on Log).
     public static func rowProtein(_ p: Double) -> String { "about \(protein(p)) g" }
 
+    /// "1,280" (English only in v1, so a fixed separator).
+    public static func grouped(_ n: Int) -> String {
+        let digits = String(abs(n))
+        var out = ""
+        for (i, c) in digits.reversed().enumerated() {
+            if i > 0, i % 3 == 0 { out.append(",") }
+            out.append(c)
+        }
+        return (n < 0 ? "-" : "") + String(out.reversed())
+    }
+
     public static let caption = "Estimates, based on what you said."
     public static let typedCaption = "Estimates, based on what you typed."
 }
@@ -36,14 +47,29 @@ public struct DailyProtein: Hashable, Sendable {
 
     public var rounded: Int { EstimateText.protein(grams) }
 
-    /// "52 g protein today" or, with a goal, "Protein 52 of 150 g".
-    public var line: String {
-        if let goal { return "Protein \(rounded) of \(goal) g" }
-        return "\(rounded) g protein today"
+    /// The Food tab's protein number (AC 124): "about 96 g", "about 96 of 160 g",
+    /// or "0 g" for an empty day (nothing to estimate yet).
+    public func value(meals: Int) -> String {
+        guard meals > 0 else { return goal.map { "0 of \($0) g" } ?? "0 g" }
+        if let goal { return "about \(rounded) of \(goal) g" }
+        return "about \(rounded) g"
     }
 
-    /// With a goal, the frame splits the line: a "Protein" label over "{n} of {goal} g".
-    public var goalValue: String? { goal.map { "\(rounded) of \($0) g" } }
+    /// Grams left to the goal, nil without a goal or once it is reached.
+    public var toGo: Int? {
+        guard let goal else { return nil }
+        let left = goal - rounded
+        return left > 0 ? left : nil
+    }
+
+    /// The line under the number (F1, F2, F4): the goal remainder while a goal
+    /// is set and not reached, otherwise the day's calories.
+    public func caption(kcal: Double, meals: Int) -> String {
+        guard meals > 0 else { return "Nothing logged yet today." }
+        if let toGo { return "About \(toGo) g to go. Change the goal in Settings." }
+        let k = EstimateText.grouped(EstimateText.kcal(kcal))
+        return "About \(k) kcal across \(meals) \(meals == 1 ? "meal" : "meals")."
+    }
 
     /// 0...1 progress for the goal line; nil without a goal.
     public var progress: Double? { goal.map { min(1, max(0, grams / Double($0))) } }

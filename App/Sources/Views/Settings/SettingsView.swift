@@ -47,7 +47,7 @@ struct SettingsView: View {
                 } header: { Text("Celebrate new bests").textCase(nil) }
 
                 Section {
-                    Toggle("Daily protein goal", isOn: Binding(get: { settings.proteinGoal != nil },
+                    Toggle("Protein goal", isOn: Binding(get: { settings.proteinGoal != nil },
                                                                set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil }))
                     if let goal = settings.proteinGoal {
                         Stepper(value: Binding(get: { goal }, set: { settings.proteinGoal = $0; lastGoal = $0 }), in: 20...400, step: 5) {

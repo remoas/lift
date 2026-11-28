@@ -6,8 +6,10 @@
 set -euo pipefail
 APP="$1"; OUT="${2:-screenshots-review/food-log}"
 BUNDLE=com.benspink.lift
-FRAMES=(fl-01-today fl-01b-today-goal fl-01c-today-no-mic fl-01d-today-active fl-02-listening fl-02b-estimating fl-03-parsed
-  fl-04-follow-up fl-05-saved fl-06-edit fl-07-permission fl-08-preparing fl-09-type fl-11-no-match fl-12-settings fl-13-meal)
+# Named after CDO's Food tab frames F1–F11 (design/redesign-v2/renders/).
+FRAMES=(fl-01-food fl-02-food-goal fl-03-food-no-mic fl-04-food-empty fl-05-listening fl-05b-estimating fl-06-preparing
+  fl-07-follow-up fl-08-parsed fl-09-saved fl-10-edit fl-11-permission fl-12-type fl-13-no-match fl-14-settings
+  fl-15-meal fl-16-log)
 mkdir -p "$OUT"
 runtime() { # major → newest matching runtime identifier
   xcrun simctl list runtimes -j | python3 -c "
@@ -42,11 +44,11 @@ U26=$(boot lift-food-26 "$R26")
 trap 'xcrun simctl delete "$U26" >/dev/null 2>&1 || true; [ -n "${U18:-}" ] && xcrun simctl delete "$U18" >/dev/null 2>&1 || true' EXIT
 for f in "${FRAMES[@]}"; do shoot "$U26" "$f" light "$f-light"; shoot "$U26" "$f" dark "$f-dark"; done
 # The real gate: whatever this simulator's SpeechTranscriber reports.
-shoot "$U26" fl-01e-real-gate light fl-01e-real-gate-ios26-light
+shoot "$U26" fl-00-real-gate light fl-00-real-gate-ios26-light
 xcrun simctl delete "$U26" >/dev/null 2>&1 || true
 if [ -n "$R18" ]; then
   U18=$(boot lift-food-18 "$R18")
-  shoot "$U18" fl-01e-real-gate light fl-01e-real-gate-ios18-light
-  shoot "$U18" fl-01e-real-gate dark fl-01e-real-gate-ios18-dark
+  shoot "$U18" fl-00-real-gate light fl-00-real-gate-ios18-light
+  shoot "$U18" fl-00-real-gate dark fl-00-real-gate-ios18-dark
 fi
 ls "$OUT" | tee "$OUT/index.txt" | wc -l

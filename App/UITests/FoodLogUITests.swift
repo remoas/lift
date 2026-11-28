@@ -15,26 +15,48 @@ final class FoodLogUITests: XCTestCase {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", s)).firstMatch
     }
 
-    /// AC 124 / 125: protein line and the mic on the Log (voice forced on, as on iOS 26).
-    func testLogShowsProteinAndMic() {
-        let app = launch("fl-01-today")
+    private func button(_ app: XCUIApplication, containing s: String) -> XCUIElement {
+        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", s)).firstMatch
+    }
+
+    /// AC 124 / 125: the Food tab shows protein, meals and the "Say what you ate"
+    /// pill (voice forced on, as on iOS 26), with Type a meal as a small link.
+    func testFoodTabShowsProteinAndMic() {
+        let app = launch("fl-01-food")
         XCTAssertTrue(app.buttons["Log a meal by voice"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Meals today"].exists)
-        XCTAssertTrue(text(app, containing: "about").exists)
+        XCTAssertTrue(text(app, containing: "Protein today").exists)
         XCTAssertTrue(app.buttons["Type a meal"].exists)
-        XCTAssertTrue(app.buttons["Add exercise"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Food"].isSelected)
+        XCTAssertFalse(app.buttons["Add exercise"].exists)
+    }
+
+    /// AC 124: Log / Food / History; Log shows no protein, meals or mic.
+    func testLogHasNoFood() {
+        let app = launch("fl-16-log")
+        let tabs = app.tabBars.buttons
+        XCTAssertTrue(tabs["Food"].waitForExistence(timeout: 10))
+        XCTAssertEqual(tabs.element(boundBy: 0).label, "Log")
+        XCTAssertEqual(tabs.element(boundBy: 1).label, "Food")
+        XCTAssertEqual(tabs.element(boundBy: 2).label, "History")
+        XCTAssertFalse(text(app, containing: "Protein today").exists)
+        XCTAssertFalse(app.staticTexts["Meals today"].exists)
+        XCTAssertFalse(app.buttons["Log a meal by voice"].exists)
+        XCTAssertFalse(app.buttons["Type a meal"].exists)
+        tabs["Food"].tap()
+        XCTAssertTrue(text(app, containing: "Protein today").waitForExistence(timeout: 5))
     }
 
     /// AC 125: without voice there is no mic, only Type a meal.
     func testNoMicKeepsTypeAMeal() {
-        let app = launch("fl-01c-today-no-mic")
+        let app = launch("fl-03-food-no-mic")
         XCTAssertTrue(app.buttons["Type a meal"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Log a meal by voice"].exists)
     }
 
     /// AC 132 / 131: the manual form adds a meal, the toast offers Undo, Undo removes it.
     func testTypeAMealSaveAndUndo() {
-        let app = launch("fl-01c-today-no-mic")
+        let app = launch("fl-03-food-no-mic")
         let type = app.buttons["Type a meal"]
         XCTAssertTrue(type.waitForExistence(timeout: 10))
         type.tap()
@@ -49,26 +71,26 @@ final class FoodLogUITests: XCTestCase {
         optional.element(boundBy: 1).typeText("10")
         app.buttons["Add meal"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Oat bar"].waitForExistence(timeout: 5))
+        XCTAssertTrue(button(app, containing: "Oat bar").waitForExistence(timeout: 5))
         app.buttons["Undo"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Oat bar"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(button(app, containing: "Oat bar").waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.alerts.count, 0)
     }
 
     /// AC 129 / 131: the parsed meal says "About …", shows the USDA source, and saves with Undo.
     func testParsedMealSaves() {
-        let app = launch("fl-03-parsed")
+        let app = launch("fl-08-parsed")
         XCTAssertTrue(text(app, containing: "About ").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Source: USDA FoodData Central"].exists)
         XCTAssertTrue(app.staticTexts["Estimates, based on what you said."].exists)
-        app.buttons["Save"].firstMatch.tap()
+        app.buttons["Save meal"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Undo"].firstMatch.exists)
     }
 
     /// AC 128: chips answer the follow-up and go straight to the meal (no Continue).
     func testFollowUpChipGoesToMeal() {
-        let app = launch("fl-04-follow-up")
+        let app = launch("fl-07-follow-up")
         XCTAssertTrue(text(app, containing: "How big").waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Not sure"].exists)
         XCTAssertFalse(app.buttons["Continue"].exists)

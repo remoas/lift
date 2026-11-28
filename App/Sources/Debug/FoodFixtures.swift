@@ -6,50 +6,61 @@ import FoodCore
 /// Food log frames (`fl-…`). Every number comes from the bundled USDA table
 /// run through the real estimator; nothing is typed in by hand.
 enum FoodFixtures {
+    /// Named after CDO's Food tab frames F1–F11 (`design/redesign-v2/renders/`).
     static let frames = [
-        "fl-01-today", "fl-01b-today-goal", "fl-01c-today-no-mic", "fl-01d-today-active", "fl-01e-real-gate",
-        "fl-02-listening", "fl-02b-estimating", "fl-03-parsed", "fl-04-follow-up", "fl-05-saved", "fl-06-edit",
-        "fl-07-permission", "fl-08-preparing", "fl-09-type", "fl-11-no-match", "fl-12-settings", "fl-13-meal",
+        "fl-00-real-gate", "fl-01-food", "fl-02-food-goal", "fl-03-food-no-mic", "fl-04-food-empty",
+        "fl-05-listening", "fl-05b-estimating", "fl-06-preparing", "fl-07-follow-up", "fl-08-parsed",
+        "fl-09-saved", "fl-10-edit", "fl-11-permission", "fl-12-type", "fl-13-no-match",
+        "fl-14-settings", "fl-15-meal", "fl-16-log",
     ]
 
-    /// What the two Log rows were "said" as.
-    static let earlier = ["two eggs and a greek yogurt", "chicken and rice"]
+    /// What the earlier meals were "said" as, and when (8:10 am, 12:40 pm, 3:15 pm).
+    static let earlier: [(text: String, minutes: Int)] = [
+        ("two eggs and a greek yogurt", 8 * 60 + 10),
+        ("chicken and rice", 12 * 60 + 40),
+        ("a protein bar", 15 * 60 + 15),
+    ]
     static let spoken = "two eggs, toast and a protein shake"
     static let spokenWithAmount = "two eggs, toast and a protein shake, 2 scoops"
 
     static var frame: String? { Fixtures.requested.flatMap { $0.hasPrefix("fl-") ? $0 : nil } }
 
-    /// fl-01c hides the mic as an iOS 17–25 phone would; fl-01e uses the real gate.
+    /// fl-03 hides the mic as an iOS 17–25 phone would; fl-00 uses the real gate.
     static var voice: VoiceGate.Decision? {
         guard let f = frame else { return nil }
         switch f {
-        case "fl-01c-today-no-mic": return .hidden(.forcedOff)
-        case "fl-01e-real-gate": return nil
+        case "fl-03-food-no-mic": return .hidden(.forcedOff)
+        case "fl-00-real-gate": return nil
         default: return .available
         }
     }
 
     static var sheet: FoodSheetMode? {
         switch frame {
-        case "fl-02-listening", "fl-02b-estimating", "fl-03-parsed", "fl-04-follow-up", "fl-06-edit", "fl-07-permission", "fl-08-preparing", "fl-11-no-match":
+        case "fl-05-listening", "fl-05b-estimating", "fl-06-preparing", "fl-07-follow-up", "fl-08-parsed",
+             "fl-10-edit", "fl-11-permission", "fl-13-no-match":
             return .voice
-        case "fl-09-type": return .type
+        case "fl-12-type": return .type
         default: return nil
         }
     }
 
+    /// Frames that open on the Food tab (the rest are Settings or the Log).
+    static var opensFood: Bool { frame != nil && frame != "fl-14-settings" && frame != "fl-16-log" }
+
     @MainActor
     static func seed(_ context: ModelContext, settings: AppSettings) {
         guard let f = frame else { return }
-        if f == "fl-01b-today-goal" { settings.proteinGoal = 160 }
+        if f == "fl-02-food-goal" { settings.proteinGoal = 160 }
+        if f == "fl-04-food-empty" { return }
         let estimator = MealEstimator(table: .bundled)
         let start = Calendar.current.startOfDay(for: Date())
-        for (i, text) in earlier.enumerated() {
+        for (text, minutes) in earlier {
             var e = estimator.estimate(text)
             // Answer any follow-up with "Not sure" (USDA's default portion), as a user might.
             while let q = e.followUps.first { e = estimator.apply(q.notSure, to: q, in: e) }
             let d = MealDraft(estimate: e, transcript: text)
-            let meal = MealEntry(title: d.title, source: "voice", transcript: text, loggedAt: start.addingTimeInterval(Double(8 + i * 5) * 3600))
+            let meal = MealEntry(title: d.title, source: "voice", transcript: text, loggedAt: start.addingTimeInterval(Double(minutes) * 60))
             context.insert(meal)
             for (n, item) in d.items.enumerated() {
                 let stored = item.make(order: n)
@@ -59,10 +70,10 @@ enum FoodFixtures {
         }
     }
 
-    /// Saved frame (05): the real save path, toast included.
+    /// Saved frame (F9): the real save path, toast included.
     @MainActor
     static func afterLaunch(context: ModelContext, settings: AppSettings, toasts: ToastCenter) {
-        guard frame == "fl-05-saved" else { return }
+        guard frame == "fl-09-saved" else { return }
         let estimator = MealEstimator(table: .bundled)
         let d = MealDraft(estimate: estimator.estimate(spokenWithAmount), transcript: spokenWithAmount)
         FoodLog.shared.save(d, context: context, settings: settings, toasts: toasts)
@@ -74,27 +85,27 @@ enum FoodFixtures {
         guard let f = frame else { return false }
         let estimator = MealEstimator(table: .bundled)
         switch f {
-        case "fl-02-listening":
+        case "fl-05-listening":
             sheet.debugStage(.listening, capture: spoken, estimator: estimator)
-        case "fl-02b-estimating":
+        case "fl-05b-estimating":
             sheet.debugStage(.estimating, capture: spoken, estimator: estimator)
-        case "fl-03-parsed":
+        case "fl-08-parsed":
             sheet.debugStage(.parsed, capture: spokenWithAmount, estimate: estimator.estimate(spokenWithAmount), estimator: estimator)
-        case "fl-04-follow-up":
+        case "fl-07-follow-up":
             let e = estimator.estimate(spoken)
             sheet.debugStage(.followUp, capture: spoken, estimate: e, estimator: estimator, chip: e.followUps.first?.options.last?.label)
-        case "fl-06-edit":
+        case "fl-10-edit":
             sheet.debugStage(.parsed, capture: spokenWithAmount, estimate: estimator.estimate(spokenWithAmount), estimator: estimator)
             sheet.debugEditFirst { $0.name.lowercased().contains("shake") }
-        case "fl-07-permission":
+        case "fl-11-permission":
             sheet.debugStage(.type(.permission), estimator: estimator)
-        case "fl-08-preparing":
+        case "fl-06-preparing":
             sheet.debugStage(.preparing(0.42), estimator: estimator)
-        case "fl-11-no-match":
+        case "fl-13-no-match":
             let text = "a bowl of zzqx florp"
             sheet.debugStage(.listening, capture: text, estimator: estimator)
             sheet.show(estimator.estimate(text), transcript: text)
-        case "fl-09-type", "fl-13-meal":
+        case "fl-12-type", "fl-15-meal":
             return false
         default:
             return false

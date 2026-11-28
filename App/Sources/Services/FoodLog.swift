@@ -148,7 +148,7 @@ struct MealDraft: Equatable {
     var kcal: Double { items.reduce(0) { $0 + $1.kcal } }
     var protein: Double { items.reduce(0) { $0 + $1.protein } }
     /// The source line shows only while a figure still comes from the table (AC 129).
-    var hasUSDA: Bool { items.contains(\.fromUSDA) }
+    var hasUSDA: Bool { items.contains(where: { $0.fromUSDA }) }
 
     init(title: String, source: String, transcript: String, items: [ItemDraft]) {
         self.title = title; self.source = source; self.transcript = transcript; self.items = items

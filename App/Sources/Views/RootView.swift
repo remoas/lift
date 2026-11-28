@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import LiftCore
 
-/// Two tabs: Log (today's workout, open from launch, no setup ever) and History.
+/// Three tabs: Log (today's workout, open from launch, no setup ever), Food
+/// (today's meals and protein, AC 124) and History.
 /// Finish → summary → Done → a fresh blank Log.
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
@@ -18,7 +19,7 @@ struct RootView: View {
     @State private var backLog: Workout?
     @Namespace private var liftNS
 
-    enum Tab: Hashable { case log, history }
+    enum Tab: Hashable { case log, food, history }
 
     /// `workout`: DEBUG fixtures pass their own; otherwise the open log is found or made.
     init(initialTab: Tab = .log, workout: Workout? = nil) {
@@ -38,11 +39,15 @@ struct RootView: View {
             }
             .tabItem { Label("Log", systemImage: "figure.strengthtraining.traditional") }
             .tag(Tab.log)
+            FoodView()
+                .tabItem { Label("Food", systemImage: "fork.knife") }
+                .tag(Tab.food)
             HistoryView(onGoToLog: { tab = .log }, onOpenWorkout: { backLog = $0 })
                 .tabItem { Label("History", systemImage: "clock") }
                 .tag(Tab.history)
         }
-        .overlay { ToastOverlay() }
+        // On Food the toast sits above the mic pill (F9).
+        .overlay { ToastOverlay(lift: tab == .food && FoodLog.shared.voiceAvailable ? 72 : 0) }
         .environment(\.liftNamespace, liftNS)
         .fullScreenCover(item: $backLog) { workout in
             ActiveWorkoutView(workout: workout,
