@@ -56,6 +56,7 @@ struct LogHome: View {
             }
         }
         .padding(.top, Theme.Spacing.s3)
+        .task { await MediaStore.prefetch(exercises: recents) }
     }
 
     /// AC 155: no sync total (CloudKit never reports one), only a locally known count.

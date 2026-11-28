@@ -10,6 +10,8 @@ xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 xcrun simctl install "$UDID" "$APP"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"$ROOT"/scripts/sideload-clip-packs.sh "$UDID" || true
 xcrun simctl privacy "$UDID" grant notifications "$BUNDLE" 2>/dev/null || true
 shoot() { # frame appearance wait
   xcrun simctl ui "$UDID" appearance "$2"

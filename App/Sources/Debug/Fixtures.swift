@@ -52,7 +52,6 @@ enum Fixtures {
     /// 08 matches the no-media layout; 24c/24d force their states.
     static var mediaMode: MediaMode {
         switch requested {
-        case "08-exercise": return .hidden
         case "24c-media-reduce-motion": return .reduceMotion
         case "24d-media-loading": return .loading
         default: return .normal
@@ -137,8 +136,9 @@ enum Fixtures {
             case "26-discard-toast":
                 // After Discard: a fresh Log with the Undo toast.
                 break
-            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24h-clip-credit":
+            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24h-clip-credit":
                 // Reduce Motion matters for video: End still, "▶ Play" pill, no autoplay.
+                // 24d forces MediaStore .downloading (hero frame + "Downloading form clips").
                 // bench-press is a Grok Imagine clip (C2PA kept; "Created with Grok" in the viewer).
                 exercise = b.exercise("bench-press")
             case "24f-media-video-r18":
@@ -147,8 +147,8 @@ enum Fixtures {
             case "24g-media-video-r17":
                 // Build 4 QA: a Round 17 CDO-final clip (Dumbbell Upright Row).
                 exercise = b.exercise("dumbbell-upright-row")
-            case "24b-media-stills", "24d-media-loading":
-                // Keep a stills-only library row so these frames do not pick up a video.
+            case "24b-media-stills":
+                // Keep a stills-only library row so this frame does not pick up a video.
                 // dips is already in the push history fixture (and is not a bundled video).
                 exercise = b.exercise("dips")
             case "24e-media-none":

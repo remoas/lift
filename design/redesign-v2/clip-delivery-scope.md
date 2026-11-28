@@ -1,7 +1,8 @@
-# Lift · Delivering the Grok form clips after install (scope only)
+# Lift · Delivering the Grok form clips after install
 
-Written by the iOS Developer, 28 Nov 2026 (about 5pm AST, Bermuda, UTC-4), for CDO, who is raising the +230 MB tradeoff with Ben.
-**This is scope only.** I've written no delivery code, made no App Store Connect changes, uploaded nothing, and built no extension target. The app still bundles the 322 MB of C2PA originals.
+Written by the iOS Developer, 28 Nov 2026 (about 5pm AST, Bermuda, UTC-4). Updated the same evening after Ben approved the plan.
+
+**Status, 28 Nov 2026, evening AST.** The code path is in. Grok originals live in `packs/` (not the app bundle). `MediaPolicy.appleHostedPacks` is **off** until App Store Connect hosting is approved; DEBUG sideloads packs for screenshots. iOS 17–25 uses option (a): no Grok clips, bundled frame or poster only. Bundled ExerciseMedia is **76 MB** (`du`): 28 MB CC0 video, 14 MB posters, 14 MB 4:3 frames, 22 MB stills. Setup that still needs ASC is in `apple-hosted-packs-setup.md`.
 
 ## The problem in one paragraph
 

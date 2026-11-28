@@ -206,6 +206,7 @@ struct ActiveWorkoutView: View {
                 bannerLanded = true
                 bannerCopyIn = true
             }
+            Task { await MediaStore.prefetch(exercises: session.groups.map(\.exercise)) }
         }
         .onChange(of: session.saveError) { _, err in
             if let err { toasts.show(err); session.saveError = nil }

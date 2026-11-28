@@ -129,6 +129,7 @@ struct ExerciseDetailView: View {
             }
         }
         .ignoresSafeArea(edges: heroMedia != nil ? .top : [])
+        .task { await MediaStore.prefetch(exercises: [exercise]) }
         .background(Theme.Colors.bgCanvas)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)

@@ -34,6 +34,7 @@ struct LiftApp: App {
         WindowGroup {
             root
                 .task { FoodLog.shared.prepare() }
+                .task { await MediaStore.prefetchCore() }
                 #if DEBUG
                 .task { if ProcessInfo.processInfo.arguments.contains("-LiftLiveActivityDemo") { RestActivityController.shared.demo() } }
                 #endif
