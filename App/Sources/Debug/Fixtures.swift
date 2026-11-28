@@ -13,7 +13,7 @@ enum Fixtures {
         "10-history", "11-settings", "12-history-empty", "13-first-workout", "14-health-error", "15-restoring",
         "16-exercise-empty", "18a-picker-empty", "18a2-picker-empty-scrolled", "18a3-picker-empty-all", "18b-picker-bench", "18c-picker-rdl", "18d-picker-zzqx", "18e-picker-press",
         "18f-picker-squat", "18g-picker-deadlift", "18h-picker-pull-up", "18i-picker-db-incline", "18j-picker-benhc", "18k-picker-pull-ups", "19-reorder",
-        "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none",
+        "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable",
         "24f-media-video-r18", "24g-media-video-r17",
         "25-finish-sets-left", "26-discard-toast",
         "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit",
@@ -24,7 +24,7 @@ enum Fixtures {
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
     static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements",
-                                 "01h-log-home", "10d-history-detail", "11c-settings-food", "17-exercise-empty"]
+                                 "01h-log-home", "10d-history-detail", "11c-settings-food", "17-exercise-empty", "24i-media-clips-unavailable"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -47,13 +47,14 @@ enum Fixtures {
     }
     static var isPicker: Bool { requested?.hasPrefix("18") == true }
 
-    enum MediaMode { case normal, hidden, reduceMotion, loading }
+    enum MediaMode { case normal, hidden, reduceMotion, loading, clipsUnavailable }
 
     /// 08 matches the no-media layout; 24c/24d force their states.
     static var mediaMode: MediaMode {
         switch requested {
         case "24c-media-reduce-motion": return .reduceMotion
         case "24d-media-loading": return .loading
+        case "24i-media-clips-unavailable": return .clipsUnavailable
         default: return .normal
         }
     }
@@ -136,7 +137,7 @@ enum Fixtures {
             case "26-discard-toast":
                 // After Discard: a fresh Log with the Undo toast.
                 break
-            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24h-clip-credit":
+            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24i-media-clips-unavailable", "24h-clip-credit":
                 // Reduce Motion matters for video: End still, "▶ Play" pill, no autoplay.
                 // 24d forces MediaStore .downloading (hero frame + "Downloading form clips").
                 // bench-press is a Grok Imagine clip (C2PA kept; "Created with Grok" in the viewer).
@@ -395,7 +396,7 @@ struct FixtureRoot: View {
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
-        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit":
+        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit":
             // On a push stack, so Back shows as in the real flow (QA 14).
             if let ex = Fixtures.exercise {
                 // Initial path: the detail is already on top, with no push

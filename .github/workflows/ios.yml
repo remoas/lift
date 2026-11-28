@@ -94,6 +94,7 @@ jobs:
         run: scripts/watch-screenshots.sh build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app screenshots-review/watch
       - name: Build and UI-test (iPhone 16 simulator, unsigned)
         if: ${{ inputs.ios_tests }}
+        timeout-minutes: 35
         run: |
           set -o pipefail
           RT=""

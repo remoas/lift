@@ -30,8 +30,10 @@ struct CompositeClips: ClipSource {
 
     func state(forClip stem: String) async -> MediaStore.ClipState {
         #if DEBUG
-        if Fixtures.mediaMode == .loading, LicensedMedia.grok.contains(stem) {
-            return .downloading
+        if LicensedMedia.grok.contains(stem) {
+            // Fixtures: 24d shows the quiet downloading state; 24i is the iOS 17-25 / offline path.
+            if Fixtures.mediaMode == .loading { return .downloading }
+            if Fixtures.mediaMode == .clipsUnavailable { return .unavailable }
         }
         #endif
         if LicensedMedia.videos.contains(stem) { return await bundled.state(forClip: stem) }
