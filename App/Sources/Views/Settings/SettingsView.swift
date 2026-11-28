@@ -23,7 +23,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Show the other unit too", isOn: $settings.showOtherUnit)
-                } header: { Text("Units").textCase(nil) } footer: {
+                } header: { Text("Units").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
                     muted("Each set keeps the unit you logged it in, so switching never changes a record.")
                 }
 
@@ -34,18 +34,18 @@ struct SettingsView: View {
                     NavigationLink { PlatesEditor(unit: .kg) } label: {
                         LabeledContent("Kilograms") { muted(plateSummary(settings.plateSetKg)).monospacedDigit() }
                     }
-                } header: { Text("Bar and plates").textCase(nil) }
+                } header: { Text("Bar and plates").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle("Start rest after each set", isOn: $settings.autoStartRest)
                     restStepper("Working sets", value: $settings.workingRestSeconds)
                     restStepper("Warm-up sets", value: $settings.warmupRestSeconds)
-                } header: { Text("Rest").textCase(nil) }
+                } header: { Text("Rest").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle("Banner", isOn: $settings.celebrateBanner)
                     Toggle("Haptic", isOn: $settings.celebrateHaptic)
-                } header: { Text("Celebrate new bests").textCase(nil) }
+                } header: { Text("Celebrate new bests").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle("Protein goal", isOn: Binding(get: { settings.proteinGoal != nil },
@@ -61,7 +61,7 @@ struct SettingsView: View {
                         // Asked here, never at the first meal save (AC 131).
                         Task { settings.mealsToHealth = await HealthService.shared.requestFoodAccess() }
                     }))
-                } header: { Text("Food").textCase(nil) } footer: {
+                } header: { Text("Food").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
                     muted("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
                 }
                 .id("food")
@@ -70,11 +70,11 @@ struct SettingsView: View {
                     LabeledContent("Apple Health") { muted(healthText) }
                     LabeledContent("iCloud backup") { muted(icloudText).monospacedDigit() }
                     Button("Export as CSV") { export() }
-                } header: { Text("Data").textCase(nil) }
+                } header: { Text("Data").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     LabeledContent("Version") { muted(version).monospacedDigit() }
-                } header: { Text("About").textCase(nil) } footer: {
+                } header: { Text("About").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
                     muted("Food estimates: \(FoodTable.citation) Public domain (CC0).")
                 }
             }
@@ -202,7 +202,7 @@ struct PlatesEditor: View {
                         newPlate = ""
                     }
                 }
-            } header: { Text("Plates").textCase(nil) }
+            } header: { Text("Plates").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
         }
         .tint(Theme.Colors.success)
         .navigationTitle(unit == .lb ? "Pounds" : "Kilograms")

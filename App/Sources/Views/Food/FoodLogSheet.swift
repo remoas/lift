@@ -92,10 +92,14 @@ struct FoodLogSheet: View {
         .task { await begin() }
         .onChange(of: capture.phase) { _, phase in follow(phase) }
         .onChange(of: stage) { _, _ in preferLargeDetent() }
+        .onAppear { preferLargeDetent() }
         .onDisappear { capture.cancel() }
     }
 
-    private var detents: Set<PresentationDetent> { [.fraction(0.56), .large] }
+    /// 0.56 is the listening / follow-up height. Parsed meals with three item
+    /// rows need a taller fraction so the last about-line and the pinned USDA
+    /// source stay on screen together (QA R1).
+    private var detents: Set<PresentationDetent> { [.fraction(0.56), .fraction(0.72), .large] }
 
     @ViewBuilder private var content: some View {
         switch stage {
@@ -521,6 +525,7 @@ struct FoodLogSheet: View {
         switch stage {
         case .type(.plain): break
         case .type, .edit: detent = .large
+        case .parsed: detent = .fraction(0.72)
         default: break
         }
     }
