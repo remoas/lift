@@ -4,13 +4,25 @@ import Charts
 import UIKit
 import LiftCore
 
-/// §3.8 Exercise detail: e1RM chart, bests, note, history and settings.
+/// Exercise detail (redesign v2, AC 152 / 153): a full-bleed 4:3 hero when the
+/// exercise has cleared media, otherwise a compact typographic header; Estimated max
+/// at 44 pt with a change chip, the Ember area chart, Add to today, then Bests,
+/// Note, History and this exercise's settings on cards.
 struct ExerciseDetailView: View {
     @Bindable var exercise: Exercise
     @Environment(AppSettings.self) private var settings
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.isBackLog == false }, sort: \Workout.startedAt, order: .reverse)
+    private var openWorkouts: [Workout]
     @State private var range: ChartRange = .threeMonths
     @State private var selected: Date?
+    /// Chart draw-on, left to right (§4); 1 at once under Reduce Motion.
+    @State private var reveal: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var maxSize: CGFloat = 44
 
     init(exercise: Exercise) {
         self.exercise = exercise
@@ -21,6 +33,17 @@ struct ExerciseDetailView: View {
         if Fixtures.mediaMode == .hidden { return nil }
         #endif
         return exercise.mediaRef.flatMap(ExerciseMedia.init(key:))
+    }
+
+    /// The hero uses the same rule as thumbnails: stills, CC0 clips, and credited
+    /// Grok clips while `MediaPolicy.showGrokImagery` is on.
+    private var heroMedia: ExerciseMedia? { media.flatMap { $0.isLicensedImagery ? $0 : nil } }
+
+    /// iOS 26's glass back button reads over the photo; earlier systems get a material circle.
+    private var usesMaterialBack: Bool {
+        guard heroMedia != nil else { return false }
+        if #available(iOS 26, *) { return false }
+        return true
     }
 
     private var rangePicker: some View {
@@ -48,71 +71,89 @@ struct ExerciseDetailView: View {
         return all.filter { $0.date >= cutoff }
     }
     private var workoutCount: Int { Set(logged.map(\.snapshot.workoutID)).count }
+    private var today: Workout? { openWorkouts.first }
+    private var inToday: Bool { today?.allSets.contains { $0.exercise === exercise } ?? false }
+    private var chartFill: Color { Theme.Colors.accent.opacity(scheme == .dark ? 0.16 : 0.12) }
 
     var body: some View {
         ScrollViewReader { proxy in
-        List {
-            Section {
-                if let media {
-                    ExerciseMediaHeader(media: media)
-                        // insetGrouped insets 16 pt; 4 more each side = 20 pt (353 pt on a 393 pt screen).
-                        .listRowInsets(EdgeInsets(top: Theme.Spacing.s2, leading: 4, bottom: 0, trailing: 4))
-                        .listRowSeparator(.hidden)
-                }
-                VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
-                    Text(exercise.name).font(Theme.Fonts.display).foregroundStyle(Theme.Colors.textPrimary)
-                    Text("\(exercise.equipment.label) · \(unit.symbol)").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
-                    lede.font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                        .padding(.top, Theme.Spacing.s2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .listRowSeparator(.hidden)
-                if workoutCount > 0, exercise.loadKind == .loaded {
-                    // Range control always sits under the date axis, whether or
-                    // not the exercise has a clip (Pendulum Row and Bench).
-                    // Bodyweight / assisted lifts have no meaningful 0 lb e1RM (AC 119).
-                    chart.listRowSeparator(.hidden)
-                    rangePicker.listRowSeparator(.hidden)
-                }
-            }
-            .listRowBackground(Theme.Colors.bgCanvas)
-
-            Section {
-                if workoutCount < 2 {
-                    Text("Bests appear after your second session, so day one never counts as a fake record.")
-                        .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let heroMedia {
+                    ExerciseHero(media: heroMedia)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                        Text(exercise.name).font(Theme.Fonts.display).foregroundStyle(Theme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(ExerciseHeaderText.detail(exercise)).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                    .screenMargins()
+                    .padding(.top, Theme.Spacing.s5)
                 } else {
-                    bests
+                    CompactExerciseHeader(exercise: exercise)
+                        .screenMargins()
+                        .padding(.top, Theme.Spacing.s2)
                 }
-            } header: { Text("Bests").textCase(nil).foregroundStyle(Theme.Colors.textTertiary) }
-            // Plain rows with hairlines in light and dark (QA quick-log 14).
-            .listRowBackground(Theme.Colors.bgCanvas)
-
-            Section {
-                TextField("A cue for next time", text: $exercise.note, axis: .vertical)
-                    .onSubmit { _ = LiftStore.save(context) }
-            } header: { Text("Note").textCase(nil).foregroundStyle(Theme.Colors.textTertiary) }
-
-            if !logged.isEmpty {
-                Section { history } header: { Text("History").textCase(nil).foregroundStyle(Theme.Colors.textTertiary) }
+                VStack(alignment: .leading, spacing: Theme.Spacing.s6) {
+                    summary
+                    if workoutCount > 0, exercise.loadKind == .loaded {
+                        // Bodyweight / assisted lifts have no meaningful 0 lb e1RM (AC 119).
+                        VStack(spacing: Theme.Spacing.s3) {
+                            chart
+                            rangePicker
+                        }
+                    }
+                    if !inToday {
+                        Button("Add to today", action: addToToday).buttonStyle(PrimaryButtonStyle())
+                    }
+                    card("Bests") {
+                        if workoutCount < 2 {
+                            Text("Bests appear after your second session, so day one never counts as a fake record.")
+                                .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, Theme.Spacing.s3)
+                        } else {
+                            bests
+                        }
+                    }
+                    card("Note") {
+                        TextField("A cue for next time", text: $exercise.note, axis: .vertical)
+                            .onSubmit { _ = LiftStore.save(context) }
+                            .frame(minHeight: Theme.Size.hit)
+                    }
+                    if !logged.isEmpty { card("History") { history } }
+                    card("Settings for this exercise") { settingsRows }
+                }
+                .screenMargins()
+                .padding(.top, Theme.Spacing.s5)
+                .padding(.bottom, Theme.Spacing.s6)
             }
-
-            Section { settingsRows } header: { Text("Settings for this exercise").textCase(nil).foregroundStyle(Theme.Colors.textTertiary) }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        .scrollContentBackground(.hidden)
+        .ignoresSafeArea(edges: heroMedia != nil ? .top : [])
         .background(Theme.Colors.bgCanvas)
-        // Safe-area inset plus 16 pt so the last Settings row clears the
-        // home indicator by that amount when the list is scrolled to the
-        // bottom (CDO: Heaviest may stay a mid-list row at scroll-top).
-        .safeAreaPadding(.bottom, Theme.Spacing.s4)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(heroMedia != nil ? .hidden : .automatic, for: .navigationBar)
+        .navigationBarBackButtonHidden(usesMaterialBack)
+        .toolbar {
+            if usesMaterialBack {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .frame(width: Theme.Size.hit, height: Theme.Size.hit)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
+                }
+            }
+        }
         // A view-level .tint does not recolor the system back link — the
         // bar inherits the app accent from LiftApp. Set the bar tint while
-        // this screen is visible; Ember stays on the chart's latest-point
-        // dot, which uses Theme.Colors.accent explicitly.
+        // this screen is visible; Ember stays on the chart.
         .background {
             NavigationBarTint(
                 color: UIColor(named: "textPrimary") ?? .label,
@@ -120,11 +161,12 @@ struct ExerciseDetailView: View {
             )
         }
         .toolbar(.hidden, for: .tabBar)
+        .onAppear {
+            if reduceMotion { reveal = 1 } else { withAnimation(.easeOut(duration: 0.8).speed(Theme.Motion.slowFactor)) { reveal = 1 } }
+        }
         .onDisappear { _ = LiftStore.save(context) }
         #if DEBUG
         .onAppear {
-            // 24a scrolled: last Settings row at the bottom, so CDO can
-            // measure the home-indicator clearance (safe area + 16 pt).
             if Fixtures.requested == "08c-exercise-bench-range" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     proxy.scrollTo("exercise-detail-range", anchor: .bottom)
@@ -133,13 +175,6 @@ struct ExerciseDetailView: View {
             if Fixtures.requested == "24a-media-video-scrolled" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     proxy.scrollTo("exercise-detail-settings-end", anchor: .bottom)
-                    // Scrolling can reset the system back link to Ember;
-                    // re-apply the same textPrimary tint as the regular 24a frames.
-                    let color = UIColor(named: "textPrimary") ?? .label
-                    UIApplication.shared.connectedScenes
-                        .compactMap { $0 as? UIWindowScene }
-                        .flatMap(\.windows)
-                        .forEach { $0.liftDescendantNavigationBar()?.tintColor = color }
                 }
             }
         }
@@ -147,28 +182,120 @@ struct ExerciseDetailView: View {
         }
     }
 
-    // MARK: Lede
+    // MARK: Cards
 
-    @ViewBuilder private var lede: some View {
-        if let copy = ledeCopy { Text(copy) }
+    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+            Text(title).sectionLabel()
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, Theme.Spacing.s4)
+                .padding(.vertical, Theme.Spacing.s1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardSurface()
+        }
     }
 
-    private var ledeCopy: String? {
-        let all = History.e1RMSeries(for: exercise.id, in: logged)
-        let latest = sessions.last ?? all.last
-        let latestText = latest.map { weight($0.e1RMKg) }
-        let recent = all.suffix(3).map(\.e1RMKg)
-        let spread = (recent.max() ?? 0) - (recent.min() ?? 0)
-        let holding = all.count >= 3 && spread < 0.5
-        var delta: Int?
-        var since: String?
-        if let latest, let first = sessions.first, first.workoutID != latest.workoutID {
-            delta = Int(UnitMath.convert(latest.e1RMKg - first.e1RMKg, from: .kg, to: unit).rounded())
-            since = first.date.formatted(.dateTime.month(.wide))
+    // MARK: Add to today
+
+    /// AC 153: a store-level add with an Undo toast. Today's open log is the Log
+    /// tab's; when it's on screen, its session adds (so rest and the dock agree).
+    private func addToToday() {
+        let w = today ?? LiftStore.openLog(context).open
+        if let session = RestDock.shared.session, session.workout === w {
+            session.addExercise(exercise)
+        } else {
+            LiftStore.addExercise(exercise, to: w, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context)
         }
-        return ExerciseDetailLede.text(workoutCount: workoutCount, loadKind: exercise.loadKind,
-                                       latestText: latestText, holdingForThree: holding,
-                                       delta: holding ? nil : delta, since: holding ? nil : since)
+        Haptics.step()
+        let ex = exercise
+        toasts.show("\(ex.name) added to today", undo: {
+            _ = LiftStore.remove(ex, from: w, context: context)
+        })
+    }
+
+    // MARK: Summary
+
+    /// Estimated max at 44 pt with its change chip; Heaviest for bodyweight and
+    /// assisted lifts (AC 116); "Not logged yet" with the reason.
+    @ViewBuilder private var summary: some View {
+        let kind = exercise.loadKind
+        if workoutCount == 0 {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                Text("Not logged yet").font(.title3.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary)
+                Text(kind == .loaded
+                     ? "Log a set and your estimated max starts here, worked out from the weight and reps."
+                     : "Log a set and your best sets start here.")
+                    .font(.body).foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if kind == .loaded, let latest = (sessions.last ?? History.e1RMSeries(for: exercise.id, in: logged).last) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                Text("Estimated max").sectionLabel()
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
+                    Text(UnitMath.format(value(latest.e1RMKg).rounded()))
+                        .font(Theme.Fonts.numeralHero(min(maxSize, 64)))
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                    Text(unit.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
+                    Spacer(minLength: Theme.Spacing.s2)
+                    changeChip
+                }
+                .accessibilityElement(children: .combine)
+                if workoutCount == 1 {
+                    Text("You've logged this once. Next time, you'll have a number to beat.")
+                        .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else if let top = heaviest {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                Text("Heaviest").sectionLabel()
+                Text(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind))
+                    .font(.system(size: min(maxSize * 0.75, 48), weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                Text("Logged \(workoutCount) time\(workoutCount == 1 ? "" : "s").")
+                    .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+            }
+        }
+    }
+
+    private var heaviest: SetSnapshot? {
+        let working = logged.filter { $0.snapshot.kind.countsForRecords }.map(\.snapshot)
+        return exercise.loadKind == .assisted
+            ? working.min(by: { $0.weightKg < $1.weightKg })
+            : working.max(by: { $0.weightKg < $1.weightKg })
+    }
+
+    /// "↗ 23 lb since Sep" in accentText only when it went up. A drop or a hold is
+    /// textSecondary with no arrow (scope §3.4.2); the 3-session hold keeps its words.
+    @ViewBuilder private var changeChip: some View {
+        if let c = change {
+            HStack(spacing: Theme.Spacing.s1) {
+                if c.up { Image(systemName: "arrow.up.right").font(.caption.weight(.bold)) }
+                Text(c.text).font(.footnote.weight(.semibold).monospacedDigit())
+            }
+            .foregroundStyle(c.up ? Theme.Colors.accentText : Theme.Colors.textSecondary)
+            .padding(.horizontal, Theme.Spacing.s3)
+            .frame(minHeight: 28)
+            .background(Theme.Colors.bgSunken, in: Capsule())
+            .fixedSize()
+            .accessibilityLabel(c.up ? "Up \(c.text)" : c.text)
+        }
+    }
+
+    private var change: (text: String, up: Bool)? {
+        let all = History.e1RMSeries(for: exercise.id, in: logged)
+        let recent = all.suffix(3).map(\.e1RMKg)
+        if all.count >= 3, ((recent.max() ?? 0) - (recent.min() ?? 0)) < 0.5 {
+            return ("Holding for 3 sessions", false)
+        }
+        guard let latest = sessions.last, let first = sessions.first, first.workoutID != latest.workoutID else { return nil }
+        let delta = Int(UnitMath.convert(latest.e1RMKg - first.e1RMKg, from: .kg, to: unit).rounded())
+        let since = first.date.formatted(.dateTime.month(.abbreviated))
+        if delta > 0 { return ("\(delta) \(unit.symbol) since \(since)", true) }
+        if delta < 0 { return ("\u{2212}\(abs(delta)) \(unit.symbol) since \(since)", false) }
+        return ("Level since \(since)", false)
     }
 
     // MARK: Chart
@@ -176,12 +303,21 @@ struct ExerciseDetailView: View {
     private var chart: some View {
         let points = sessions
         let selectedPoint = selected.flatMap { d in points.min { abs($0.date.timeIntervalSince(d)) < abs($1.date.timeIntervalSince(d)) } }
+        let domain = yDomain(points.map { value($0.e1RMKg) })
         return Chart {
+            // AC 152: Ember line over a flat chartFill, with points; the latest gets a halo.
+            ForEach(points, id: \.workoutID) { p in
+                AreaMark(x: .value("Date", p.date), yStart: .value("Base", domain.lowerBound), yEnd: .value("e1RM", value(p.e1RMKg)))
+                    .foregroundStyle(chartFill)
+                    .interpolationMethod(.monotone)
+            }
             ForEach(points, id: \.workoutID) { p in
                 LineMark(x: .value("Date", p.date), y: .value("e1RM", value(p.e1RMKg)))
-                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .foregroundStyle(Theme.Colors.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
+                PointMark(x: .value("Date", p.date), y: .value("e1RM", value(p.e1RMKg)))
+                    .foregroundStyle(Theme.Colors.accent).symbolSize(24)
             }
             if let last = points.last {
                 PointMark(x: .value("Date", last.date), y: .value("e1RM", value(last.e1RMKg)))
@@ -210,7 +346,7 @@ struct ExerciseDetailView: View {
         }
         .chartYAxis(.hidden)
         // Tight y range: the line fills the plot, no big empty gap (QA 14).
-        .chartYScale(domain: yDomain(points.map { value($0.e1RMKg) }))
+        .chartYScale(domain: domain)
         .chartXScale(domain: (points.first?.date ?? Date())...max(Date(), points.last?.date ?? Date()))
         .chartXAxis {
             // Start month on the left, "Today" on the right.
@@ -227,7 +363,10 @@ struct ExerciseDetailView: View {
         .chartXSelection(value: $selected)
         .sensoryFeedback(.selection, trigger: selectedPoint?.workoutID)
         .frame(height: 180)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5).padding(.bottom, 24) }
+        // Draw-on: the plot is revealed left to right on first appearance.
+        .mask(alignment: .leading) {
+            GeometryReader { g in Rectangle().frame(width: g.size.width * reveal) }
+        }
         .accessibilityLabel("Estimated max over time")
     }
 

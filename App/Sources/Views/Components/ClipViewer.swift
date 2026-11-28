@@ -140,24 +140,12 @@ struct ClipViewer: View {
         }
     }
 
-    /// Video-only composition: the audio track is stripped, so there is no
-    /// audio and the shared audio session is never touched (AC 50).
+    /// Through MediaStore: a muted, video-only, looping player (AC 50).
     private func prepare() async {
-        guard case .video(let file) = media, let url = MediaStore.url(file) else { return }
-        let asset = AVURLAsset(url: url)
-        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let dur = try? await asset.load(.duration) else { return }
-        duration = dur.seconds
-        let comp = AVMutableComposition()
-        guard let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              (try? v.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: track, at: .zero)) != nil else { return }
-        v.preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
-        let q = AVQueuePlayer()
-        q.isMuted = true
-        q.preventsDisplaySleepDuringVideoPlayback = false
-        q.audiovisualBackgroundPlaybackPolicy = .pauses
-        looper = AVPlayerLooper(player: q, templateItem: AVPlayerItem(asset: comp))
-        player = q
+        guard let made = await MediaStore.player(for: media) else { return }
+        duration = made.duration
+        looper = made.looper
+        player = made.player
         if !reduceMotion { toggle() }
     }
 }
