@@ -223,7 +223,7 @@ struct FoodLogSheet: View {
                     Button(action: stopAndEstimate) {
                         Circle()
                             .fill(Theme.Colors.accent)
-                            .frame(width: 66, height: 66)
+                            .frame(width: 68, height: 68)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .fill(Theme.Colors.onAccent)

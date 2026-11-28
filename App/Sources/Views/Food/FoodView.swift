@@ -66,15 +66,21 @@ struct FoodView: View {
                 } else if food.voiceAvailable {
                     Section { typeLink.id("type-link") }
                 }
+                // Real list row, not contentMargins: List was ignoring the margin
+                // and the pill still covered Type a meal (QA S2).
+                Section {
+                    Color.clear
+                        .frame(height: listBottomClearance)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityHidden(true)
+                        .id("food-clearance")
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgCanvas)
-            // Reserve the pill (and the toast, when it's up) inside the scroll,
-            // so Type a meal and the meal just saved sit above both (QA S2).
-            .contentMargins(.bottom, listBottomClearance, for: .scrollContent)
-            // Overlay, not safeAreaInset: the margin above is the reserved slot
-            // for the pill (and toast), so the two don't stack and also don't overlap content.
             .overlay(alignment: .bottom) {
                 if food.voiceAvailable {
                     MicPill { sheet = .voice }
@@ -82,15 +88,9 @@ struct FoodView: View {
                         .padding(.top, Theme.Spacing.s2)
                 }
             }
-            .onChange(of: today.count) { _, _ in
-                DispatchQueue.main.async {
-                    if food.voiceAvailable {
-                        proxy.scrollTo("type-link", anchor: .bottom)
-                    } else if let last = today.last {
-                        proxy.scrollTo(last.id, anchor: .bottom)
-                    }
-                }
-            }
+            .onAppear { scrollMealList(proxy) }
+            .onChange(of: today.count) { _, _ in scrollMealList(proxy) }
+            .onChange(of: toasts.current != nil) { _, _ in scrollMealList(proxy) }
             }
             .navigationTitle("Food")
             .toolbar {
@@ -109,11 +109,23 @@ struct FoodView: View {
         #endif
     }
 
-    /// Pill height (56 + 8 + 12) plus the 52 pt toast and a gap, when shown.
+    /// Pill height (56 + 8 + 12). When a toast is up, also reserve the toast
+    /// and the extra space it sits above the pill: the overlay’s 96+72 padding
+    /// is added on top of the home-indicator safe area, so the bar’s top is
+    /// about 48 pt above the pill slot (QA S2, fl-09-saved).
     private var listBottomClearance: CGFloat {
         let pill: CGFloat = food.voiceAvailable ? 56 + Theme.Spacing.s2 + Theme.Spacing.s3 : 0
-        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 : 0
+        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 + 48 : 0
         return pill + toast
+    }
+
+    private func scrollMealList(_ proxy: ScrollViewProxy) {
+        // Scroll the reserved footer, not the type link: anchoring the link to
+        // .bottom parked it under the pill (QA S2).
+        let go = { proxy.scrollTo("food-clearance", anchor: .bottom) }
+        DispatchQueue.main.async(execute: go)
+        // Re-run after the footer grows for the toast, so the new meal stays above it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: go)
     }
 
     /// Small text link under the meals, away from the mic (AC 125).
