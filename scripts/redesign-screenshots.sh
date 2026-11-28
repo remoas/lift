@@ -9,7 +9,7 @@ BUNDLE=com.benspink.lift
 FRAMES=(01-log-empty 01b-log-active 01c-target-hit 03-workout 13-first-workout
   05-set-editor 05b-set-editor-bodyweight 05c-set-editor-add-weight 05d-set-editor-heavy
   06-pr-banner 07-finish 25-finish-sets-left 26-discard-toast 18b-picker-bench
-  04-rest)
+  04-rest 04b-rest-full 04c-rest-food)
 mkdir -p "$OUT"
 RT=""
 if [ -n "$MAJOR" ]; then

@@ -53,6 +53,7 @@ struct ActiveWorkoutView: View {
         }
         .onAppear {
             if session == nil { session = WorkoutSession(workout: workout, context: context, settings: settings) }
+            if let session, !workout.isBackLog { RestDock.shared.session = session }
             if let session {
                 RestActivityController.shared.logHandler = { session.logFromActivity($0) }
                 RestActivityController.shared.sync()
@@ -103,7 +104,10 @@ struct ActiveWorkoutView: View {
         guard let frame = Fixtures.requested, let session else { return }
         let lastDone = workout.groups.flatMap(\.sets).last { $0.isDone }
         switch frame {
-        case "04-rest": if let lastDone { session.startRest(after: lastDone) }
+        case "04-rest", "04c-rest-food": if let lastDone { session.startRest(after: lastDone) }
+        case "04b-rest-full":
+            if let lastDone { session.startRest(after: lastDone) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { RestDock.shared.open() }
         case "05-set-editor": editing = session.currentSet
         case "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "05d-set-editor-heavy": editing = session.currentSet
         case "06-pr-banner": if let lastDone { session.refreshBests(); session.debugShowBanner(for: lastDone) }
@@ -172,14 +176,17 @@ struct ActiveWorkoutView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            // Today's rest docks at the root (RestDock, redesign v2); a past workout
+            // logged from History sits in a cover over the tabs, so it keeps its own.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                RestBarView(countdown: session.rest, nextText: session.restNextText, doneText: session.restDoneText,
-                            caption: session.restCaption,
-                            onAdjust: { session.adjustRest(by: $0) }, onSkip: { session.skipRest(toasts: toasts) })
-                    .opacity(session.rest == nil && session.restDoneText == nil ? 0 : 1)
-                    .frame(height: session.rest == nil && session.restDoneText == nil ? 0 : nil)
-                    .animation(reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner, value: session.rest == nil)
+                if workout.isBackLog, session.rest != nil || session.restDoneText != nil {
+                    RestDockBar(session: session, opensFull: false)
+                        .padding(.horizontal, Theme.Spacing.s3)
+                        .padding(.bottom, Theme.Spacing.s2)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(workout.isBackLog ? (reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner) : nil, value: session.rest == nil)
             .overlay(alignment: .top) {
                 // Floats under the nav; the rows never move (AC 59).
                 if let banner = shownBanner {

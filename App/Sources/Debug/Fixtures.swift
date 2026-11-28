@@ -23,7 +23,7 @@ enum Fixtures {
     ] + redesignFrames + FoodFixtures.frames
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
-    static let redesignFrames = ["05d-set-editor-heavy"]
+    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -113,7 +113,7 @@ enum Fixtures {
                 let start = Date().addingTimeInterval(-4.5 * 3600)
                 w.startedAt = start
                 for (i, s) in w.doneSets.enumerated() { s.doneAt = start.addingTimeInterval(Double(i + 1) * 180) }
-            case "03-workout", "04-rest", "05-set-editor", "19-reorder":
+            case "03-workout", "04-rest", "05-set-editor", "19-reorder", "04b-rest-full", "04c-rest-food":
                 workout = b.active(Builder.push, doneSets: 2)
             case "06-pr-banner":
                 workout = b.active(Builder.push, doneSets: 2, topSet: (205, 5))
@@ -351,7 +351,7 @@ struct FixtureRoot: View {
         content
             .environment(\.liftNamespace, liftNS)
             // Food frames on RootView use its own (lifted) overlay; one toast, not two.
-            .overlay { if !(FoodFixtures.opensFood || frame == "fl-16-log") { ToastOverlay() } }
+            .overlay { if !(FoodFixtures.opensFood || frame == "fl-16-log" || frame == "04c-rest-food") { ToastOverlay() } }
             .onAppear {
                 if Theme.Motion.slowFactor < 1 {
                     // UIKit transitions (zoom, push, cover) at Slow Animations speed too.
@@ -381,7 +381,7 @@ struct FixtureRoot: View {
         case "fl-16-log":
             if let w = Fixtures.workout { RootView(workout: w) }
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
-        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy":
+        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }

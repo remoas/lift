@@ -18,6 +18,7 @@ struct RootView: View {
     /// A past workout being logged from History (its own cover, with Close).
     @State private var backLog: Workout?
     @Namespace private var liftNS
+    private let dock = RestDock.shared
 
     enum Tab: Hashable { case log, food, history }
 
@@ -37,18 +38,39 @@ struct RootView: View {
                     Theme.Colors.bgCanvas.ignoresSafeArea()
                 }
             }
+            .restDockInset()
+            // Content keeps the app tint; the TabView's tint is for the selected tab.
+            .tint(Theme.Colors.accent)
             .tabItem { Label("Log", systemImage: "figure.strengthtraining.traditional") }
             .tag(Tab.log)
             FoodView()
+                .restDockInset()
+                // Content keeps the app tint; the TabView's tint is for the selected tab.
+                .tint(Theme.Colors.accent)
                 .tabItem { Label("Food", systemImage: "fork.knife") }
                 .tag(Tab.food)
             HistoryView(onGoToLog: { tab = .log }, onOpenWorkout: { backLog = $0 })
+                .restDockInset()
+                // Content keeps the app tint; the TabView's tint is for the selected tab.
+                .tint(Theme.Colors.accent)
                 .tabItem { Label("History", systemImage: "clock") }
                 .tag(Tab.history)
         }
-        // On Food the toast sits above the mic pill (F9).
-        .overlay { ToastOverlay(lift: tab == .food && FoodLog.shared.voiceAvailable ? 72 : 0) }
+        // AC 139: the selected tab is an accentText tint (a tint, not a fill).
+        .tint(Theme.Colors.accentText)
+        .restDockAccessory()
+        // On Food the toast sits above the mic pill (F9); with a rest running, above the dock too.
+        .overlay { ToastOverlay(lift: (tab == .food && FoodLog.shared.voiceAvailable ? 72 : 0) + dock.toastClearance) }
         .environment(\.liftNamespace, liftNS)
+        .sheet(isPresented: Binding(get: { dock.showFull && dock.isActive && backLog == nil && finishing == nil },
+                                    set: { dock.showFull = $0 })) {
+            if let session = dock.session {
+                RestFullView(session: session)
+                    .liftZoomDestination(.rest)
+                    .environment(\.liftNamespace, liftNS)
+            }
+        }
+        .onChange(of: dock.isActive) { _, active in if !active { dock.showFull = false } }
         .fullScreenCover(item: $backLog) { workout in
             ActiveWorkoutView(workout: workout,
                               onClose: { backLog = nil },
@@ -74,7 +96,18 @@ struct RootView: View {
             .overlay { ToastOverlay() }
             .environment(\.liftNamespace, liftNS)
         }
-        .onAppear { if log == nil { refreshLog() } }
+        .onAppear {
+            if log == nil { refreshLog() }
+            #if DEBUG
+            // Rest dock on Food, under the mic pill, with a toast above both.
+            if Fixtures.requested == "04c-rest-food" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    tab = .food
+                    toasts.show("Meal saved", undo: {})
+                }
+            }
+            #endif
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshLog() }
         }
