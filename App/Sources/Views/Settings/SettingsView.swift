@@ -11,75 +11,89 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var exportURL: URL?
     @State private var lastGoal: Int?
+    /// Pushed screens by name, so a fixture can open on Acknowledgements with Back showing.
+    @State private var path: [String]
+
+    init(openAt path: [String] = []) {
+        _path = State(initialValue: path)
+    }
 
     var body: some View {
         @Bindable var settings = settings
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section {
                     Picker("Weights in", selection: $settings.unit) {
                         ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Toggle("Show the other unit too", isOn: $settings.showOtherUnit)
+                    Toggle(isOn: $settings.showOtherUnit) { SettingsLabel("Show the other unit too", "arrow.left.arrow.right") }
                 } header: { Text("Units").textCase(nil) } footer: {
                     Text("Each set keeps the unit you logged it in, so switching never changes a record.")
+                        .foregroundStyle(Theme.Colors.textSecondary)
                 }
 
                 Section {
+                    // AC 156: the plate row is drawn as plates (decorative; the label reads the list).
                     NavigationLink { PlatesEditor(unit: .lb) } label: {
-                        LabeledContent("Pounds", value: plateSummary(settings.plateSetLb)).monospacedDigit()
+                        PlateRow(title: "Pounds", set: settings.plateSetLb, summary: plateSummary(settings.plateSetLb))
                     }
                     NavigationLink { PlatesEditor(unit: .kg) } label: {
-                        LabeledContent("Kilograms", value: plateSummary(settings.plateSetKg)).monospacedDigit()
+                        PlateRow(title: "Kilograms", set: settings.plateSetKg, summary: plateSummary(settings.plateSetKg))
                     }
                 } header: { Text("Bar and plates").textCase(nil) }
 
                 Section {
-                    Toggle("Start rest after each set", isOn: $settings.autoStartRest)
+                    Toggle(isOn: $settings.autoStartRest) { SettingsLabel("Start rest after each set", "timer") }
                     restStepper("Working sets", value: $settings.workingRestSeconds)
                     restStepper("Warm-up sets", value: $settings.warmupRestSeconds)
                 } header: { Text("Rest").textCase(nil) }
 
                 Section {
-                    Toggle("Banner", isOn: $settings.celebrateBanner)
-                    Toggle("Haptic", isOn: $settings.celebrateHaptic)
+                    Toggle(isOn: $settings.celebrateBanner) { SettingsLabel("Banner", "rectangle.topthird.inset.filled") }
+                    Toggle(isOn: $settings.celebrateHaptic) { SettingsLabel("Haptic", "iphone.radiowaves.left.and.right") }
                 } header: { Text("Celebrate new bests").textCase(nil) }
 
                 Section {
-                    Toggle("Protein goal", isOn: Binding(get: { settings.proteinGoal != nil },
-                                                               set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil }))
+                    Toggle(isOn: Binding(get: { settings.proteinGoal != nil },
+                                                               set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil })) { SettingsLabel("Protein goal", "fork.knife") }
                     if let goal = settings.proteinGoal {
                         Stepper(value: Binding(get: { goal }, set: { settings.proteinGoal = $0; lastGoal = $0 }), in: 20...400, step: 5) {
                             LabeledContent("Goal", value: "\(goal) g").monospacedDigit()
                         }
                         .frame(minHeight: Theme.Size.hit)
                     }
-                    Toggle("Save meals to Apple Health", isOn: Binding(get: { settings.mealsToHealth }, set: { on in
+                    Toggle(isOn: Binding(get: { settings.mealsToHealth }, set: { on in
                         guard on else { settings.mealsToHealth = false; return }
                         // Asked here, never at the first meal save (AC 131).
                         Task { settings.mealsToHealth = await HealthService.shared.requestFoodAccess() }
-                    }))
+                    })) { SettingsLabel("Save meals to Apple Health", "heart") }
                 } header: { Text("Food").textCase(nil) } footer: {
                     Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
+                        .foregroundStyle(Theme.Colors.textSecondary)
                 }
 
                 Section {
-                    LabeledContent("Apple Health", value: healthText)
-                    LabeledContent("iCloud backup", value: icloudText).monospacedDigit()
-                    Button("Export as CSV") { export() }
+                    LabeledContent { Text(healthText) } label: { SettingsLabel("Apple Health", "heart.text.square") }
+                    LabeledContent { Text(icloudText).monospacedDigit() } label: { SettingsLabel("iCloud backup", "icloud") }
+                    Button { export() } label: { SettingsLabel("Export as CSV", "square.and.arrow.up") }
+                        .foregroundStyle(Theme.Colors.textPrimary)
                 } header: { Text("Data").textCase(nil) }
 
                 Section {
-                    LabeledContent("Version", value: version).monospacedDigit()
-                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                    LabeledContent { Text(version).monospacedDigit() } label: { SettingsLabel("Version", "info.circle") }
+                    NavigationLink(value: "acknowledgements") { SettingsLabel("Acknowledgements", "text.book.closed") }
                 } header: { Text("About").textCase(nil) } footer: {
                     Text("Food estimates: \(FoodTable.citation) Public domain (CC0).")
+                        .foregroundStyle(Theme.Colors.textSecondary)
                 }
             }
             .tint(Theme.Colors.success)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgSunken)
+            .navigationDestination(for: String.self) { name in
+                if name == "acknowledgements" { AcknowledgementsView() }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
@@ -209,12 +223,62 @@ struct AcknowledgementsView: View {
                     .padding(.vertical, Theme.Spacing.s2)
                     .accessibilityLabel("Some form clips were created with Grok. Other videos are from workout-free-videos, CC0 1.0. Illustrations are from open-exercise-illustrations, CC0 1.0.")
             } footer: {
+                // textSecondary: the system footer grey was ~3.2:1 on light bgSunken (CDO QA, 1727cd1).
                 Text("The Grok line names the tool that made those clips. It does not mean xAI, SpaceXSI or Grok endorse Lift.")
+                    .foregroundStyle(Theme.Colors.textSecondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Theme.Colors.bgSunken)
         .navigationTitle("Acknowledgements")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// AC 156: a 28 pt icon tile on bgSunken (no Ember fill on this screen) beside the row title.
+struct SettingsLabel: View {
+    let title: String
+    let symbol: String
+    init(_ title: String, _ symbol: String) { self.title = title; self.symbol = symbol }
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.s3) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .frame(width: 28, height: 28)
+                .background(Theme.Colors.bgSunken, in: .continuous(7))
+                .accessibilityHidden(true)
+            Text(title).foregroundStyle(Theme.Colors.textPrimary)
+        }
+    }
+}
+
+/// "Pounds" with the bar and one of each plate drawn to relative size (AC 156).
+private struct PlateRow: View {
+    let title: String
+    let set: PlateSet
+    let summary: String
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.s3) {
+            SettingsLabel(title, "scalemass")
+            Spacer(minLength: Theme.Spacing.s2)
+            let plates = set.plates.sorted(by: >)
+            let top = plates.first ?? 1
+            HStack(spacing: 2) {
+                ForEach(Array(plates.prefix(7).enumerated()), id: \.offset) { _, p in
+                    RoundedRectangle.smooth(1.5)
+                        .fill(Theme.Colors.textSecondary)
+                        .frame(width: 5, height: 10 + 18 * CGFloat(p / top))
+                }
+                Rectangle().fill(Theme.Colors.textTertiary).frame(width: 18, height: 3)
+            }
+            .frame(height: 28)
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(summary)")
     }
 }

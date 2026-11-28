@@ -23,7 +23,8 @@ enum Fixtures {
     ] + redesignFrames + FoodFixtures.frames
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
-    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements"]
+    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements",
+                                 "01h-log-home", "10d-history-detail"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -87,7 +88,7 @@ enum Fixtures {
                 b.history(weeks: 3)
                 workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
             }
-        case "01-log-empty", "15-restoring", "12-history-empty":
+        case "01-log-empty", "12-history-empty":
             break
         case "13-first-workout":
             // Nothing in history: no Last line, "First time. Log what you do."
@@ -185,6 +186,9 @@ enum Fixtures {
                 let w = b.active(Builder.pull, doneSets: 1)
                 if let open = w.groups.first?.sets.first(where: { !$0.isDone }) { open.weight = 675; open.reps = 1 }
                 workout = w
+            case "10d-history-detail":
+                // Frame 14: the latest push day, opened from History.
+                workout = b.latestFinished(containing: "bench-press")
             case "10b-history-pullup":
                 workout = b.latestFinished(containing: "pullups")
             case "10c-history-pullup-belt":
@@ -372,7 +376,7 @@ struct FixtureRoot: View {
                     toasts.show("Workout discarded", undo: {}, onCommit: {})
                 }
                 FoodFixtures.afterLaunch(context: modelContext, settings: settings, toasts: toasts)
-                if frame == "14-health-error" { toasts.show("Couldn't save to Apple Health. Your workout is safe in Lift.") }
+                if frame == "14-health-error" { toasts.show("Couldn't save to Apple Health. Your workout is safe in Lift.", action: "Retry", undo: {}) }
             }
     }
 
@@ -397,14 +401,15 @@ struct FixtureRoot: View {
                 }
             }
         case "10-history", "12-history-empty": RootView(initialTab: .history)
-        case "10b-history-pullup", "10c-history-pullup-belt":
+        case "10b-history-pullup", "10c-history-pullup-belt", "10d-history-detail":
             if let w = Fixtures.workout {
                 NavigationStack { WorkoutDetailView(workout: w) }
             }
 
         case "11-settings", "fl-14-settings": SettingsView()
         case "11b-acknowledgements":
-            NavigationStack { AcknowledgementsView() }
+            // Pushed inside Settings' own stack, so the Back chevron shows (CDO QA, 1727cd1).
+            SettingsView(openAt: ["acknowledgements"])
 
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
         default: RootView()
