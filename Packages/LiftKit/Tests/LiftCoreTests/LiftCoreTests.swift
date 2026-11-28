@@ -340,12 +340,21 @@ final class LibraryTests: XCTestCase {
 }
 
 final class LicensedMediaTests: XCTestCase {
-    /// Redesign v2: generated clips never become thumbnails or heroes.
-    func testOnlyCC0ClipsAndStillsAreImagery() {
+    /// Ben, 28 Nov 2026 2:48pm: Grok clips are cleared as imagery once they
+    /// keep C2PA and show "Created with Grok". The policy flag can still hide them.
+    func testCC0AndGrokClipsAreImageryWhenTheFlagIsOn() {
         XCTAssertTrue(ExerciseMedia(key: "still:dips")!.isLicensedImagery)
         XCTAssertTrue(ExerciseMedia(key: "hold:plank")!.isLicensedImagery)
-        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)      // workout-free-videos, CC0
-        XCTAssertFalse(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)     // generated
+        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)      // CC0
+        XCTAssertFalse(ExerciseMedia(key: "video:barbell-curl")!.isGrokClip)
+        XCTAssertTrue(ExerciseMedia(key: "video:bench-press")!.isGrokClip)
+        XCTAssertTrue(MediaPolicy.showGrokImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)
         XCTAssertEqual(LicensedMedia.videos.count, 57)
+        XCTAssertEqual(LicensedMedia.grok.count, 131)
+        MediaPolicy.showGrokImagery = false
+        XCTAssertFalse(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)
+        MediaPolicy.showGrokImagery = true
     }
 }

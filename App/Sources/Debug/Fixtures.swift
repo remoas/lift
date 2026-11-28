@@ -23,7 +23,7 @@ enum Fixtures {
     ] + redesignFrames + FoodFixtures.frames
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
-    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food"]
+    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -136,9 +136,9 @@ enum Fixtures {
             case "26-discard-toast":
                 // After Discard: a fresh Log with the Undo toast.
                 break
-            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion":
+            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24h-clip-credit":
                 // Reduce Motion matters for video: End still, "▶ Play" pill, no autoplay.
-                // bench-press has a bundled looping clip (barbell-shoulder-press is also a video).
+                // bench-press is a Grok Imagine clip (C2PA kept; "Created with Grok" in the viewer).
                 exercise = b.exercise("bench-press")
             case "24f-media-video-r18":
                 // Build 4 QA: a Round 18 CDO-final clip (Upright Cable Row).
@@ -385,7 +385,7 @@ struct FixtureRoot: View {
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
-        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24f-media-video-r18", "24g-media-video-r17":
+        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit":
             // On a push stack, so Back shows as in the real flow (QA 14).
             if let ex = Fixtures.exercise {
                 // Initial path: the detail is already on top, with no push
@@ -403,6 +403,9 @@ struct FixtureRoot: View {
             }
 
         case "11-settings", "fl-14-settings": SettingsView()
+        case "11b-acknowledgements":
+            NavigationStack { AcknowledgementsView() }
+
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
         default: RootView()
         }

@@ -36,6 +36,10 @@ on:
         description: "Redesign v2 review frames (iOS 26 light, dark, AX3; and iOS 18)"
         type: boolean
         default: false
+      credit:
+        description: "Clip-viewer Grok credit and Settings Acknowledgements (light, dark)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:

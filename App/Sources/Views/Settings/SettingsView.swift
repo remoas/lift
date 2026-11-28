@@ -72,6 +72,7 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent("Version", value: version).monospacedDigit()
+                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 } header: { Text("About").textCase(nil) } footer: {
                     Text("Food estimates: \(FoodTable.citation) Public domain (CC0).")
                 }
@@ -191,5 +192,29 @@ struct PlatesEditor: View {
         .onAppear {
             known = Array(Set(PlateSet.standard(for: unit).plates + set.plates)).sorted(by: >)
         }
+    }
+}
+
+
+/// Settings › Acknowledgements (Ben, 28 Nov 2026, 2:48pm). Names the sources;
+/// does not imply xAI, SpaceXSI or Grok endorse Lift.
+struct AcknowledgementsView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("Some form clips were created with Grok. Other videos are from workout-free-videos (CC0 1.0). Illustrations are from open-exercise-illustrations (CC0 1.0).")
+                    .font(.body)
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, Theme.Spacing.s2)
+                    .accessibilityLabel("Some form clips were created with Grok. Other videos are from workout-free-videos, CC0 1.0. Illustrations are from open-exercise-illustrations, CC0 1.0.")
+            } footer: {
+                Text("The Grok line names the tool that made those clips. It does not mean xAI, SpaceXSI or Grok endorse Lift.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.Colors.bgSunken)
+        .navigationTitle("Acknowledgements")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

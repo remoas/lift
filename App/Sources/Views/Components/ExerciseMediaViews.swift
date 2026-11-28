@@ -110,6 +110,7 @@ struct ExerciseMediaHeader: View {
     @State private var looper: AVPlayerLooper?
     @State private var playing = false
     @State private var poster: UIImage?
+    @State private var showClip = false
 
     enum Phase: Equatable { case loading, ready, collapsed }
 
@@ -138,6 +139,16 @@ struct ExerciseMediaHeader: View {
                 .contentShape(.continuous(Theme.Radius.media))
             }
         }
+        .fullScreenCover(isPresented: $showClip) {
+            ClipViewer(media: media, onClose: { showClip = false })
+        }
+        #if DEBUG
+        .onAppear {
+            if ["24h-clip-credit", "10-clip-credit"].contains(Fixtures.requested) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showClip = true }
+            }
+        }
+        #endif
         .task(id: media) { await load() }
         .onChange(of: phase) { _, p in onVisibilityChange(p != .collapsed) }
         .onChange(of: scenePhase) { _, s in if s != .active { pause() } }
@@ -171,12 +182,8 @@ struct ExerciseMediaHeader: View {
         timeout.cancel()
         guard phase == .loading else { return }
         withAnimation(reduceMotion ? nil : Theme.Motion.crossfade) { phase = ok ? .ready : .collapsed }
-        if ok, case .video = media, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            // Wait for the row → detail zoom to settle (springZoom ≈ 0.5 s) before autoplay.
-            try? await Task.sleep(for: .milliseconds(550))
-            guard !Task.isCancelled, phase == .ready else { return }
-            play()
-        }
+        // Videos open the clip viewer (AC 149); the header is a still + play button.
+        _ = ok
     }
 
     private func decode(_ file: String) async -> UIImage? {
@@ -260,24 +267,23 @@ struct ExerciseMediaHeader: View {
     }
 
     private var video: some View {
-        // Color.clear takes exactly the media box; a scaled-to-fill poster used to
-        // widen the ZStack, pushing the pill off the visible left edge (QA run 2 #5c).
+        // Header is the 4:3 frame plus a 48 pt play that opens the clip viewer (AC 149 / 152).
         Color.clear
-            .overlay {
-                ZStack {
-                    if let player {
-                        PlayerLayerView(player: player)
-                            .opacity(reduceMotion && !playing ? 0 : 1)
-                    }
-                    if reduceMotion, !playing {
-                        image(poster)
-                    }
-                }
-            }
+            .overlay { image(poster) }
             .clipped()
-            .overlay(alignment: .bottomLeading) { playButton }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+            .overlay {
+                Button { showClip = true } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .frame(width: 48, height: 48)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play demonstration")
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { showClip = true }
     }
 
     private var playButton: some View {
@@ -390,7 +396,7 @@ private struct MediaSkeleton: View {
 }
 
 /// AVPlayerLayer without system controls (no route/volume UI).
-private struct PlayerLayerView: UIViewRepresentable {
+struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }

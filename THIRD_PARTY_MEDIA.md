@@ -805,3 +805,8 @@ CC0 waives copyright; it does not clear publicity rights of people shown in the 
 `{name}-end.jpg` (last frame, 1200 px wide) are stills extracted with ffmpeg from the
 CC0 videos listed above, under the same CC0 terms. They are used for list thumbnails and
 the Reduce Motion End still.
+
+## Grok Imagine form clips
+
+166 exercises use 131 unique form clips generated with Grok Imagine (Grok Bot GenerateVideo, 26–27 Nov 2026). The shipped MP4s are the original GenerateVideo files, so the embedded C2PA Content Credentials are kept. The clip viewer shows the official credit **Created with Grok** on those clips only, and Settings › Acknowledgements names the sources. The credit names the tool; it does not mean xAI, SpaceXSI or Grok endorse Lift. See `design/clip-licence-check.md`.
+
