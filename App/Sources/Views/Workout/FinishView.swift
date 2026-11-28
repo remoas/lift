@@ -313,7 +313,10 @@ enum HealthSync {
                 workout.healthKitID = hk.uuidString
                 _ = LiftStore.save(context)
             case .failed:
-                toasts?.show("Couldn't save to Apple Health. Your workout is safe in Lift.")
+                // AC 155 / frame 20: a reason, reassurance, and Retry.
+                toasts?.show("Couldn't save to Apple Health. Your workout is safe in Lift.", action: "Retry", undo: {
+                    HealthSync.save(workout, context: context, toasts: toasts)
+                })
             case .denied:
                 toasts?.show("Apple Health is off for Lift. Turn it on in Settings.")
             case .unavailable:

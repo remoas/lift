@@ -124,26 +124,13 @@ struct ActiveWorkoutView: View {
             List {
                 if session.groups.isEmpty {
                     Section {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
-                            if cloud.isRestoring {
-                                VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
-                                    Text("Bringing your workouts over from iCloud. You can log now; anything you log is kept.")
-                                    IndeterminateLine()
-                                }
-                                .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                            } else if cloud.restoreFailed {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("Couldn't reach iCloud. Your workouts will come over when you're back online.")
-                                        .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                                    Button("Try again") { cloud.retry() }.buttonStyle(TextActionStyle())
-                                }
-                            }
-                            Text("Log what you lift. Lift remembers it for next time.")
-                                .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        if workout.isBackLog {
                             Button("Add exercise") { picker = .add }.buttonStyle(PrimaryButtonStyle())
+                                .padding(.top, Theme.Spacing.s3)
+                        } else {
+                            // Redesign v2 AC 143: week strip, last session, recents.
+                            LogHome(session: session, onAdd: { picker = .add })
                         }
-                        .padding(.top, Theme.Spacing.s3)
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)

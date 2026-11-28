@@ -10,6 +10,8 @@ FRAMES=(01-log-empty 01b-log-active 01c-target-hit 03-workout 13-first-workout
   05-set-editor 05b-set-editor-bodyweight 05c-set-editor-add-weight 05d-set-editor-heavy
   06-pr-banner 07-finish 25-finish-sets-left 26-discard-toast 18b-picker-bench
   04-rest 04b-rest-full 04c-rest-food)
+# A phase can pass its own list (ios.yml input redesign_frames); then no AX3 extras.
+if [ -n "${REDESIGN_FRAMES:-}" ]; then read -r -a FRAMES <<< "$REDESIGN_FRAMES"; fi
 mkdir -p "$OUT"
 RT=""
 if [ -n "$MAJOR" ]; then
@@ -39,8 +41,10 @@ shoot() { # frame appearance [size] [wait]
   xcrun simctl io "$UDID" screenshot "$OUT/$1-$2${3:+-$3}.png" >/dev/null
 }
 for f in "${FRAMES[@]}"; do shoot "$f" light; shoot "$f" dark; done
-shoot 03-workout light accessibility-extra-large
-shoot 03-workout dark accessibility-extra-large
-shoot 05-set-editor light accessibility-extra-large
+if [ -z "${REDESIGN_FRAMES:-}" ]; then
+  shoot 03-workout light accessibility-extra-large
+  shoot 03-workout dark accessibility-extra-large
+  shoot 05-set-editor light accessibility-extra-large
+fi
 xcrun simctl list devices "$UDID" | grep -i iphone | head -1 > "$OUT/device.txt" || true
 ls "$OUT" | wc -l

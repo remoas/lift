@@ -40,6 +40,10 @@ on:
         description: "Clip-viewer Grok credit and Settings Acknowledgements (light, dark)"
         type: boolean
         default: false
+      redesign_frames:
+        description: "Redesign frames to shoot, space-separated (empty = the phase 1-3 set plus AX3)"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -140,11 +144,15 @@ jobs:
       - name: Redesign v2 screenshots (iOS 26)
         if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 20
+        env:
+          REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
         run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios26
       - name: Redesign v2 screenshots (iOS 18)
         if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 20
+        env:
+          REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
         run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios18 18
       - name: Clip credit and Acknowledgements screenshots
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}

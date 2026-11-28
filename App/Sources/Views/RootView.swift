@@ -53,7 +53,7 @@ struct RootView: View {
                 .restDockInset()
                 // Content keeps the app tint; the TabView's tint is for the selected tab.
                 .tint(Theme.Colors.accent)
-                .tabItem { Label("History", systemImage: "clock") }
+                .tabItem { Label("History", systemImage: "clock.fill") }
                 .tag(Tab.history)
         }
         // AC 139: the selected tab is an accentText tint (a tint, not a fill).
