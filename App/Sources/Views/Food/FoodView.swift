@@ -109,19 +109,23 @@ struct FoodView: View {
         #endif
     }
 
-    /// Pill height (56 + 8 + 12) plus the 52 pt toast and a gap, when shown.
+    /// Pill height (56 + 8 + 12). When a toast is up, also reserve the toast
+    /// and the extra space it sits above the pill: the overlay’s 96+72 padding
+    /// is added on top of the home-indicator safe area, so the bar’s top is
+    /// about 48 pt above the pill slot (QA S2, fl-09-saved).
     private var listBottomClearance: CGFloat {
         let pill: CGFloat = food.voiceAvailable ? 56 + Theme.Spacing.s2 + Theme.Spacing.s3 : 0
-        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 : 0
+        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 + 48 : 0
         return pill + toast
     }
 
     private func scrollMealList(_ proxy: ScrollViewProxy) {
         // Scroll the reserved footer, not the type link: anchoring the link to
         // .bottom parked it under the pill (QA S2).
-        DispatchQueue.main.async {
-            proxy.scrollTo("food-clearance", anchor: .bottom)
-        }
+        let go = { proxy.scrollTo("food-clearance", anchor: .bottom) }
+        DispatchQueue.main.async(execute: go)
+        // Re-run after the footer grows for the toast, so the new meal stays above it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: go)
     }
 
     /// Small text link under the meals, away from the mic (AC 125).
