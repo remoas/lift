@@ -75,6 +75,7 @@ struct FoodView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
                         .accessibilityHidden(true)
+                        .id("food-clearance")
                 }
             }
             .listStyle(.plain)
@@ -116,12 +117,10 @@ struct FoodView: View {
     }
 
     private func scrollMealList(_ proxy: ScrollViewProxy) {
+        // Scroll the reserved footer, not the type link: anchoring the link to
+        // .bottom parked it under the pill (QA S2).
         DispatchQueue.main.async {
-            if food.voiceAvailable {
-                proxy.scrollTo("type-link", anchor: .bottom)
-            } else if let last = food.today(meals).last {
-                proxy.scrollTo(last.id, anchor: .bottom)
-            }
+            proxy.scrollTo("food-clearance", anchor: .bottom)
         }
     }
 
