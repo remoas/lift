@@ -25,6 +25,7 @@ struct FoodView: View {
         let total = food.protein(meals, goal: settings.proteinGoal)
         let kcal = today.reduce(0) { $0 + $1.kcal }
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
@@ -52,22 +53,41 @@ struct FoodView: View {
                                 .accessibilityHint("Edit meal")
                                 .listRowSeparatorTint(Theme.Colors.separator)
                                 .listRowBackground(Theme.Colors.bgCanvas)
+                                .id(meal.id)
                                 .swipeActions(edge: .trailing) {
                                     Button("Delete", role: .destructive) { food.delete(meal, context: context, toasts: toasts) }
                                 }
                         }
-                        if food.voiceAvailable { typeLink }
+                        if food.voiceAvailable { typeLink.id("type-link") }
                     } header: {
                         Text("Meals today")
                             .font(Theme.Fonts.label).foregroundStyle(Theme.Colors.textPrimary).textCase(nil)
                     }
                 } else if food.voiceAvailable {
-                    Section { typeLink }
+                    Section { typeLink.id("type-link") }
+                }
+                // Keeps the last row (new meal, Type a meal) above the toast (S2).
+                // The pill already sits in safeAreaInset; this is the toast + a little air.
+                Section {
+                    Color.clear
+                        .frame(height: (toasts.current != nil ? 52 + Theme.Spacing.s3 : 0) + Theme.Spacing.s2)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityHidden(true)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgCanvas)
+            .onChange(of: today.count) { _, _ in
+                if toasts.current != nil, food.voiceAvailable {
+                    proxy.scrollTo("type-link", anchor: .bottom)
+                } else if let last = today.last {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            }
             .navigationTitle("Food")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -169,7 +189,7 @@ private struct MealRow: View {
         let estimated = meal.kcal > 0 || meal.protein > 0
         HStack(spacing: Theme.Spacing.s3) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(meal.title).font(.body.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary).lineLimit(1)
+                Text(meal.title).font(.body.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary).lineLimit(2)
                 Text(detail(estimated))
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1)
             }
@@ -181,7 +201,7 @@ private struct MealRow: View {
                     .font(.subheadline.monospacedDigit())
             }
         }
-        .frame(minHeight: Theme.Size.groupedRow)
+        .frame(minHeight: 58)
         .contentShape(Rectangle())
     }
 

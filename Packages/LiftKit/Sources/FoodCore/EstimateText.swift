@@ -27,6 +27,28 @@ public enum EstimateText {
         return (n < 0 ? "-" : "") + String(out.reversed())
     }
 
+    /// Cuisine and place adjectives that stay capital in a spoken food name.
+    private static let proper = Set([
+        "greek", "swiss", "french", "italian", "spanish", "mexican", "thai",
+        "chinese", "japanese", "korean", "vietnamese", "indian", "turkish",
+        "mediterranean", "caesar", "parmesan", "asiago",
+    ])
+
+    /// "a greek yogurt" → "A Greek yogurt" (QA nit: sentence-case English).
+    public static func spokenName(_ phrase: String) -> String {
+        let trimmed = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return trimmed }
+        return trimmed.split(separator: " ", omittingEmptySubsequences: false).enumerated().map { i, raw in
+            let word = String(raw)
+            guard !word.isEmpty else { return word }
+            let lower = word.lowercased()
+            if i == 0 || proper.contains(lower) {
+                return word.prefix(1).uppercased() + word.dropFirst()
+            }
+            return word
+        }.joined(separator: " ")
+    }
+
     public static let caption = "Estimates, based on what you said."
     public static let typedCaption = "Estimates, based on what you typed."
 }

@@ -15,6 +15,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var settings = settings
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Picker("Weights in", selection: $settings.unit) {
@@ -63,6 +64,7 @@ struct SettingsView: View {
                 } header: { Text("Food").textCase(nil) } footer: {
                     Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
                 }
+                .id("food")
 
                 Section {
                     LabeledContent("Apple Health", value: healthText)
@@ -82,6 +84,16 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            #if DEBUG
+            .onAppear {
+                if FoodFixtures.frame == "fl-14-settings" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        proxy.scrollTo("food", anchor: .center)
+                    }
+                }
+            }
+            #endif
+            } // ScrollViewReader
             .sheet(item: Binding(get: { exportURL.map(ShareItem.init) }, set: { exportURL = $0?.url })) { item in
                 ShareSheet(url: item.url)
             }

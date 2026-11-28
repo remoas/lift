@@ -103,8 +103,7 @@ enum FoodFixtures {
             sheet.debugStage(.preparing(0.42), estimator: estimator)
         case "fl-13-no-match":
             let text = "a bowl of zzqx florp"
-            sheet.debugStage(.listening, capture: text, estimator: estimator)
-            sheet.show(estimator.estimate(text), transcript: text)
+            sheet.debugStage(.type(.noMatch), capture: text, estimate: estimator.estimate(text), estimator: estimator)
         case "fl-12-type", "fl-15-meal":
             return false
         default:
