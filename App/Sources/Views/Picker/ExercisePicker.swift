@@ -418,7 +418,7 @@ struct ExercisePicker: View {
                     .padding(.vertical, Theme.Spacing.s2)
                 } else {
                     HStack(spacing: Theme.Spacing.s3) {
-                        ExerciseThumb(mediaRef: item.mediaRef, primary: item.primary)
+                        ExerciseThumb(mediaRef: item.mediaRef, primary: item.primary, side: Theme.Size.thumbLarge)
                         VStack(alignment: .leading, spacing: 2) {
                             // Title is the name only (§10.5); the alias leads the detail line.
                             Text(item.name).font(.body).foregroundStyle(Theme.Colors.textPrimary)
@@ -433,7 +433,7 @@ struct ExercisePicker: View {
                             TickRing(state: isSelected ? .done : .upcoming) { toggle(item.choice) }
                         }
                     }
-                    // A 44 pt thumb and two lines in ~60 pt (Should 1; was 78).
+                    // A 52 pt thumb (AC 140) and two lines in ~68 pt.
                     .padding(.vertical, Theme.Spacing.s2)
                 }
             }
