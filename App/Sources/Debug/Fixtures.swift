@@ -20,7 +20,7 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ]
+    ] + FoodFixtures.frames
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -77,6 +77,12 @@ enum Fixtures {
         let b = Builder(context: container.mainContext, settings: settings)
 
         switch frame {
+        case _ where frame.hasPrefix("fl-"):
+            FoodFixtures.seed(container.mainContext, settings: settings)
+            if frame == "fl-01d-today-active" {
+                b.history(weeks: 3)
+                workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
+            }
         case "01-log-empty", "15-restoring", "12-history-empty":
             break
         case "13-first-workout":
@@ -328,6 +334,8 @@ struct FixtureRoot: View {
     let frame: String
     @Environment(CloudSyncMonitor.self) private var cloud
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.modelContext) private var modelContext
     @Namespace private var liftNS
 
     var body: some View {
@@ -353,12 +361,15 @@ struct FixtureRoot: View {
                     // Same call RootView makes on Discard: hidden, then deleted when the toast ends.
                     toasts.show("Workout discarded", undo: {}, onCommit: {})
                 }
+                FoodFixtures.afterLaunch(context: modelContext, settings: settings, toasts: toasts)
                 if frame == "14-health-error" { toasts.show("Couldn't save to Apple Health. Your workout is safe in Lift.") }
             }
     }
 
     @ViewBuilder private var content: some View {
         switch frame {
+        case "fl-01d-today-active":
+            if let w = Fixtures.workout { RootView(workout: w) }
         case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
@@ -380,7 +391,7 @@ struct FixtureRoot: View {
                 NavigationStack { WorkoutDetailView(workout: w) }
             }
 
-        case "11-settings": SettingsView()
+        case "11-settings", "fl-12-settings": SettingsView()
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
         default: RootView()
         }

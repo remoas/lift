@@ -30,7 +30,14 @@ targets:
     dependencies:
       - package: LiftKit
         product: LiftCore
+      - package: LiftKit
+        product: FoodCore
       - sdk: HealthKit.framework
+      # Voice food log (iOS 26+ only; weak so iOS 17–25 still launch).
+      - sdk: Speech.framework
+        weak: true
+      - sdk: FoundationModels.framework
+        weak: true
       - sdk: Charts.framework
       - sdk: WatchConnectivity.framework
       - target: LiftWatch
@@ -61,7 +68,9 @@ targets:
           - CFBundleURLName: com.benspink.lift
             CFBundleURLSchemes: [lift]
         NSHealthShareUsageDescription: Lift reads nothing from Health; this lets it confirm workouts it saved.
-        NSHealthUpdateUsageDescription: Lift saves each finished workout to Apple Health as Traditional Strength Training.
+        NSHealthUpdateUsageDescription: Lift saves each finished workout to Apple Health as Traditional Strength Training, and, if you turn it on in Settings, the protein and calories from meals you log.
+        NSMicrophoneUsageDescription: Lift listens when you tap the mic so you can log a meal by speaking. What you say stays on your iPhone.
+        NSSpeechRecognitionUsageDescription: Lift turns what you say into text on your iPhone to log a meal.
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

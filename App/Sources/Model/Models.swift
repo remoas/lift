@@ -213,5 +213,5 @@ final class SetEntry {
 }
 
 enum LiftSchema {
-    static let models: [any PersistentModel.Type] = [Exercise.self, Workout.self, SetEntry.self]
+    static let models: [any PersistentModel.Type] = [Exercise.self, Workout.self, SetEntry.self, MealEntry.self, FoodItem.self]
 }

@@ -33,6 +33,7 @@ struct LiftApp: App {
     var body: some Scene {
         WindowGroup {
             root
+                .task { FoodLog.shared.prepare() }
                 #if DEBUG
                 .task { if ProcessInfo.processInfo.arguments.contains("-LiftLiveActivityDemo") { RestActivityController.shared.demo() } }
                 #endif

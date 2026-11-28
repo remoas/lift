@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import LiftCore
+import FoodCore
 
 /// §3.10 Settings: native inset-grouped list.
 struct SettingsView: View {
@@ -9,6 +10,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var exportURL: URL?
+    @State private var lastGoal: Int?
 
     var body: some View {
         @Bindable var settings = settings
@@ -45,6 +47,24 @@ struct SettingsView: View {
                 } header: { Text("Celebrate new bests").textCase(nil) }
 
                 Section {
+                    Toggle("Daily protein goal", isOn: Binding(get: { settings.proteinGoal != nil },
+                                                               set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil }))
+                    if let goal = settings.proteinGoal {
+                        Stepper(value: Binding(get: { goal }, set: { settings.proteinGoal = $0; lastGoal = $0 }), in: 20...400, step: 5) {
+                            LabeledContent("Goal", value: "\(goal) g").monospacedDigit()
+                        }
+                        .frame(minHeight: Theme.Size.hit)
+                    }
+                    Toggle("Save meals to Apple Health", isOn: Binding(get: { settings.mealsToHealth }, set: { on in
+                        guard on else { settings.mealsToHealth = false; return }
+                        // Asked here, never at the first meal save (AC 131).
+                        Task { settings.mealsToHealth = await HealthService.shared.requestFoodAccess() }
+                    }))
+                } header: { Text("Food").textCase(nil) } footer: {
+                    Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
+                }
+
+                Section {
                     LabeledContent("Apple Health", value: healthText)
                     LabeledContent("iCloud backup", value: icloudText).monospacedDigit()
                     Button("Export as CSV") { export() }
@@ -52,7 +72,9 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent("Version", value: version).monospacedDigit()
-                } header: { Text("About").textCase(nil) }
+                } header: { Text("About").textCase(nil) } footer: {
+                    Text("Food estimates: \(FoodTable.citation) Public domain (CC0).")
+                }
             }
             .tint(Theme.Colors.success)
             .scrollContentBackground(.hidden)

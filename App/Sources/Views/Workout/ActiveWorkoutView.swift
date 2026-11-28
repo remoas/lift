@@ -33,6 +33,11 @@ struct ActiveWorkoutView: View {
     @State private var repGoalFor: UUID?
     /// Exercise whose rest picker sheet is open (frame 28).
     @State private var restFor: Exercise?
+    /// Voice / typed meal sheet (food log, ACs 124–138).
+    @State private var foodSheet: FoodSheetMode?
+
+    /// Meals are today's; a past workout logged from History has none.
+    private var showsFood: Bool { !workout.isBackLog }
 
     var body: some View {
         NavigationStack {
@@ -93,6 +98,9 @@ struct ActiveWorkoutView: View {
                 }
             }
         }
+        .sheet(item: $foodSheet) { mode in
+            FoodLogSheet(mode: mode)
+        }
         .sheet(isPresented: $showEditToday) {
             if let session { EditTodayView(session: session, onAdd: { showEditToday = false; picker = .add }) }
         }
@@ -108,7 +116,11 @@ struct ActiveWorkoutView: View {
         case "05b-set-editor-bodyweight", "05c-set-editor-add-weight": editing = session.currentSet
         case "06-pr-banner": if let lastDone { session.refreshBests(); session.debugShowBanner(for: lastDone) }
         case "19-reorder": showEditToday = true
-        default: break
+        case "fl-13-meal":
+            let meals = (try? context.fetch(FetchDescriptor<MealEntry>(sortBy: [SortDescriptor(\.loggedAt)]))) ?? []
+            if let first = meals.first { foodSheet = .meal(first) }
+        default:
+            if let mode = FoodFixtures.sheet { foodSheet = mode }
         }
     }
     #endif
@@ -143,6 +155,11 @@ struct ActiveWorkoutView: View {
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
+                    if showsFood {
+                        // Protein sits typographically under Add exercise (AC 124).
+                        FoodTotalSection(onMic: { foodSheet = .voice }, onType: { foodSheet = .type })
+                        FoodMealsSection(onType: { foodSheet = .type }, onOpen: { foodSheet = .meal($0) })
+                    }
                 } else if !workout.isBackLog, let started = session.startedClock {
                     Section {
                         // "18 min", tucked under the title (QA quick-log 18).
@@ -157,6 +174,10 @@ struct ActiveWorkoutView: View {
                     .listSectionSpacing(0)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
+                    if showsFood {
+                        // Below the workout header while a session is active (AC 124).
+                        FoodTotalSection(onMic: { foodSheet = .voice }, onType: { foodSheet = .type })
+                    }
                 }
                 ForEach(session.groups, id: \.exercise.id) { group in
                     exerciseSection(group.exercise, sets: group.sets, session: session)
@@ -167,6 +188,9 @@ struct ActiveWorkoutView: View {
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
+                    if showsFood {
+                        FoodMealsSection(onType: { foodSheet = .type }, onOpen: { foodSheet = .meal($0) })
+                    }
                 }
             }
             .listStyle(.plain)
