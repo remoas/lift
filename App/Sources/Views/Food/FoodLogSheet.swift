@@ -221,14 +221,15 @@ struct FoodLogSheet: View {
                         .frame(height: Theme.Size.stepper)
                 } else {
                     Button(action: stopAndEstimate) {
-                        ZStack {
-                            Circle().fill(Theme.Colors.accent)
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Theme.Colors.onAccent)
-                                .frame(width: 22, height: 22)
-                        }
-                        .frame(width: 64, height: 64)
-                        .contentShape(Circle())
+                        Circle()
+                            .fill(Theme.Colors.accent)
+                            .frame(width: 66, height: 66)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Theme.Colors.onAccent)
+                                    .frame(width: 22, height: 22)
+                            }
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop")
@@ -276,7 +277,7 @@ struct FoodLogSheet: View {
                             Text(option.label)
                                 .font(.body.weight(.medium).monospacedDigit())
                                 .foregroundStyle(selected ? Theme.Colors.onAccent : Theme.Colors.textPrimary)
-                                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                                .frame(maxWidth: .infinity, minHeight: 48)
                                 .contentShape(Rectangle())
                                 .background(selected ? Theme.Colors.accent : Theme.Colors.bgSunken, in: .continuous(Theme.Radius.chip))
                         }

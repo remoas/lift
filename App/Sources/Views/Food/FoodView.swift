@@ -66,25 +66,29 @@ struct FoodView: View {
                 } else if food.voiceAvailable {
                     Section { typeLink.id("type-link") }
                 }
-                // Keeps the last row (new meal, Type a meal) above the toast (S2).
-                // The pill already sits in safeAreaInset; this is the toast + a little air.
-                Section {
-                    Color.clear
-                        .frame(height: (toasts.current != nil ? 52 + Theme.Spacing.s3 : 0) + Theme.Spacing.s2)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                        .accessibilityHidden(true)
-                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgCanvas)
+            // Reserve the pill (and the toast, when it's up) inside the scroll,
+            // so Type a meal and the meal just saved sit above both (QA S2).
+            .contentMargins(.bottom, listBottomClearance, for: .scrollContent)
+            // Overlay, not safeAreaInset: the margin above is the reserved slot
+            // for the pill (and toast), so the two don't stack and also don't overlap content.
+            .overlay(alignment: .bottom) {
+                if food.voiceAvailable {
+                    MicPill { sheet = .voice }
+                        .padding(.bottom, Theme.Spacing.s3)
+                        .padding(.top, Theme.Spacing.s2)
+                }
+            }
             .onChange(of: today.count) { _, _ in
-                if toasts.current != nil, food.voiceAvailable {
-                    proxy.scrollTo("type-link", anchor: .bottom)
-                } else if let last = today.last {
-                    proxy.scrollTo(last.id, anchor: .bottom)
+                DispatchQueue.main.async {
+                    if food.voiceAvailable {
+                        proxy.scrollTo("type-link", anchor: .bottom)
+                    } else if let last = today.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
                 }
             }
             }
@@ -97,19 +101,19 @@ struct FoodView: View {
                     .accessibilityLabel("Settings")
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if food.voiceAvailable {
-                    MicPill { sheet = .voice }
-                        .padding(.bottom, Theme.Spacing.s3)
-                        .padding(.top, Theme.Spacing.s2)
-                }
-            }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
         .sheet(item: $sheet) { mode in FoodLogSheet(mode: mode) }
         #if DEBUG
         .onAppear(perform: applyFixture)
         #endif
+    }
+
+    /// Pill height (56 + 8 + 12) plus the 52 pt toast and a gap, when shown.
+    private var listBottomClearance: CGFloat {
+        let pill: CGFloat = food.voiceAvailable ? 56 + Theme.Spacing.s2 + Theme.Spacing.s3 : 0
+        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 : 0
+        return pill + toast
     }
 
     /// Small text link under the meals, away from the mic (AC 125).
