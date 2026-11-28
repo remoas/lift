@@ -350,7 +350,8 @@ struct FixtureRoot: View {
     var body: some View {
         content
             .environment(\.liftNamespace, liftNS)
-            .overlay { ToastOverlay() }
+            // Food frames on RootView use its own (lifted) overlay; one toast, not two.
+            .overlay { if !(FoodFixtures.opensFood || frame == "fl-16-log") { ToastOverlay() } }
             .onAppear {
                 if Theme.Motion.slowFactor < 1 {
                     // UIKit transitions (zoom, push, cover) at Slow Animations speed too.
