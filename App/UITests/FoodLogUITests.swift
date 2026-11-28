@@ -101,7 +101,6 @@ final class FoodLogUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["This meal"].waitForExistence(timeout: 5))
     }
-}
 
 
     /// AC 131 / Decision 3–4: Settings has a Food group, both toggles off by default.
@@ -124,3 +123,4 @@ final class FoodLogUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Add meal"].exists)
         XCTAssertFalse(app.buttons["Stop"].exists)
     }
+}
