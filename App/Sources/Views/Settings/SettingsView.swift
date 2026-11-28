@@ -14,13 +14,18 @@ struct SettingsView: View {
     /// Pushed screens by name, so a fixture can open on Acknowledgements with Back showing.
     @State private var path: [String]
 
-    init(openAt path: [String] = []) {
+    /// A section id to scroll to on open (fixtures: the Food group, QA S3).
+    private let scrollTarget: String?
+
+    init(openAt path: [String] = [], scrollTo: String? = nil) {
         _path = State(initialValue: path)
+        scrollTarget = scrollTo
     }
 
     var body: some View {
         @Bindable var settings = settings
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Picker("Weights in", selection: $settings.unit) {
@@ -68,7 +73,7 @@ struct SettingsView: View {
                         // Asked here, never at the first meal save (AC 131).
                         Task { settings.mealsToHealth = await HealthService.shared.requestFoodAccess() }
                     })) { SettingsLabel("Save meals to Apple Health", "heart") }
-                } header: { Text("Food").textCase(nil) } footer: {
+                } header: { Text("Food").textCase(nil).id("food") } footer: {
                     Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
                         .foregroundStyle(Theme.Colors.textSecondary)
                 }
@@ -99,6 +104,14 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
             .sheet(item: Binding(get: { exportURL.map(ShareItem.init) }, set: { exportURL = $0?.url })) { item in
                 ShareSheet(url: item.url)
+            }
+            .onAppear {
+                guard let scrollTarget else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(200))
+                    proxy.scrollTo(scrollTarget, anchor: .top)
+                }
+            }
             }
         }
         .presentationDragIndicator(.visible)

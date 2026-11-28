@@ -40,7 +40,11 @@ shoot() { # frame appearance [size] [wait]
   sleep "${4:-3}"
   xcrun simctl io "$UDID" screenshot "$OUT/$1-$2${3:+-$3}.png" >/dev/null
 }
-for f in "${FRAMES[@]}"; do shoot "$f" light; shoot "$f" dark; done
+# "frame@size" shoots that frame at a content size too (e.g. 03-workout@accessibility-extra-large).
+for f in "${FRAMES[@]}"; do
+  if [[ "$f" == *@* ]]; then shoot "${f%@*}" light "${f#*@}"; shoot "${f%@*}" dark "${f#*@}"
+  else shoot "$f" light; shoot "$f" dark; fi
+done
 if [ -z "${REDESIGN_FRAMES:-}" ]; then
   shoot 03-workout light accessibility-extra-large
   shoot 03-workout dark accessibility-extra-large

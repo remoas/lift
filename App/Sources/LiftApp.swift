@@ -40,7 +40,7 @@ struct LiftApp: App {
                 .environment(settings)
                 .environment(toasts)
                 .environment(cloud)
-                .tint(Theme.Colors.accent)
+                .tint(Theme.Colors.accentText)
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in

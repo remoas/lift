@@ -33,7 +33,7 @@ struct IndeterminateLine: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.Colors.bgSunken)
                 Capsule()
-                    .fill(Theme.Colors.accent)
+                    .fill(Theme.Colors.textPrimary)
                     .frame(width: geo.size.width * 0.4)
                     .offset(x: geo.size.width * phase)
                     .opacity(reduceMotion ? 0.6 : 1)

@@ -120,6 +120,7 @@ struct ActiveWorkoutView: View {
     // MARK: Content
 
     private func content(_ session: WorkoutSession) -> some View {
+        ScrollViewReader { proxy in
         ZStack(alignment: .top) {
             List {
                 if session.groups.isEmpty {
@@ -163,6 +164,12 @@ struct ActiveWorkoutView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            // QA B2: room under the last row so Add set and the last set clear the
+            // tab bar and rest accessory, and the current set is scrolled clear of
+            // them when the workout opens or moves on (any Dynamic Type size).
+            .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
+            .onAppear { revealCurrent(session, proxy, animated: false) }
+            .onChange(of: session.currentSet?.id) { _, _ in revealCurrent(session, proxy, animated: true) }
             // Today's rest docks at the root (RestDock, redesign v2); a past workout
             // logged from History sits in a cover over the tabs, so it keeps its own.
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -202,6 +209,21 @@ struct ActiveWorkoutView: View {
         }
         .onChange(of: session.saveError) { _, err in
             if let err { toasts.show(err); session.saveError = nil }
+        }
+        }
+    }
+
+    /// Minimal scroll (nil anchor) so the current set sits inside the safe area,
+    /// which includes the tab bar and the rest accessory; no jump if it already does.
+    private func revealCurrent(_ session: WorkoutSession, _ proxy: ScrollViewProxy, animated: Bool) {
+        guard let id = session.currentSet?.id, session.groups.count > 0 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(animated ? 450 : 150))
+            if animated, !reduceMotion {
+                withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(id, anchor: nil) }
+            } else {
+                proxy.scrollTo(id, anchor: nil)
+            }
         }
     }
 

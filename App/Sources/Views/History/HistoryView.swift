@@ -58,6 +58,8 @@ struct HistoryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    // QA S6/B2: the last row clears the tab bar and rest accessory.
+                    .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
                 }
             }
             .background(Theme.Colors.bgCanvas)

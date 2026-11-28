@@ -24,7 +24,7 @@ enum Fixtures {
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
     static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements",
-                                 "01h-log-home", "10d-history-detail"]
+                                 "01h-log-home", "10d-history-detail", "11c-settings-food"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -407,6 +407,7 @@ struct FixtureRoot: View {
             }
 
         case "11-settings", "fl-14-settings": SettingsView()
+        case "11c-settings-food": SettingsView(scrollTo: "food")   // QA S3: the Food group in frame
         case "11b-acknowledgements":
             // Pushed inside Settings' own stack, so the Back chevron shows (CDO QA, 1727cd1).
             SettingsView(openAt: ["acknowledgements"])

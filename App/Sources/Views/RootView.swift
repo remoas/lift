@@ -40,19 +40,19 @@ struct RootView: View {
             }
             .restDockInset()
             // Content keeps the app tint; the TabView's tint is for the selected tab.
-            .tint(Theme.Colors.accent)
+            .tint(Theme.Colors.accentText)
             .tabItem { Label("Log", systemImage: "figure.strengthtraining.traditional") }
             .tag(Tab.log)
             FoodView()
                 .restDockInset()
                 // Content keeps the app tint; the TabView's tint is for the selected tab.
-                .tint(Theme.Colors.accent)
+                .tint(Theme.Colors.accentText)
                 .tabItem { Label("Food", systemImage: "fork.knife") }
                 .tag(Tab.food)
             HistoryView(onGoToLog: { tab = .log }, onOpenWorkout: { backLog = $0 })
                 .restDockInset()
                 // Content keeps the app tint; the TabView's tint is for the selected tab.
-                .tint(Theme.Colors.accent)
+                .tint(Theme.Colors.accentText)
                 .tabItem { Label("History", systemImage: "clock.fill") }
                 .tag(Tab.history)
         }

@@ -267,7 +267,7 @@ struct ExercisePicker: View {
     private var createRow: some View {
         Button { creating = true } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Create “\(trimmed)”").foregroundStyle(Theme.Colors.accent)
+                Text("Create “\(trimmed)”").foregroundStyle(Theme.Colors.accentText)
                 Text("A custom exercise, yours to name and set up").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
             .frame(maxWidth: .infinity, minHeight: Theme.Size.setRow, alignment: .leading)
@@ -423,9 +423,8 @@ struct ExercisePicker: View {
                             // Title is the name only (§10.5); the alias leads the detail line.
                             Text(item.name).font(.body).foregroundStyle(Theme.Colors.textPrimary)
                                 .lineLimit(2)
-                            // One line, truncating (§10.5).
-                            // One line (§10.5), ending between words, never mid-word.
-                            DetailOneLine(parts: detailParts(item))
+                            // QA nit 6: wraps onto a second line before any "…", ending between words.
+                            DetailAtWords(parts: detailParts(item))
                                 .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                         }
                         Spacer(minLength: 0)
@@ -574,7 +573,7 @@ struct MusclePicker: View {
                             HStack {
                                 Text(m.label).foregroundStyle(Theme.Colors.textPrimary)
                                 Spacer()
-                                if selection.contains(m) { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accent) }
+                                if selection.contains(m) { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accentText) }
                             }
                             .frame(minHeight: Theme.Size.hit)
                         }

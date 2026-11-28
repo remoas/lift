@@ -56,6 +56,8 @@ struct FinishView: View {
                 Text(eyebrow).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                 Text("\(workout.startedAt.formatted(.dateTime.weekday(.wide))), done.").font(Theme.Fonts.display).foregroundStyle(Theme.Colors.textPrimary)
                 lede.font(.body).foregroundStyle(Theme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
+                // QA S8: the quiet Health link sits with the lede so it's never under Done.
+                healthLine
                 if isPending, unlogged > 0 {
                     Button("Back to workout", action: onBack)
                         .buttonStyle(TextActionStyle(neutral: true))
@@ -69,11 +71,11 @@ struct FinishView: View {
                         Label(bests.count == 1 ? "1 new best" : "\(bests.count) new bests", systemImage: "trophy.fill")
                             .font(.headline)
                             .foregroundStyle(Theme.Colors.accentText)
-                        ForEach(bests) { b in
-                            Text("\(b.exercise.name), \(b.best)")
-                                .font(.body.monospacedDigit())
-                                .foregroundStyle(Theme.Colors.textPrimary)
-                        }
+                        // QA S8: one wrapped line of names keeps the targets above Done.
+                        Text(ListFormatter.localizedString(byJoining: bests.map(\.exercise.name)))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(Theme.Spacing.s4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,11 +89,10 @@ struct FinishView: View {
                         // Redesign v2: one orange on Finish (Done), so no bar here.
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
                             row(exercise: b.exercise, last: i == beaten.count - 1) {
-                                HStack(spacing: 0) {
-                                    Text("\(b.exercise.name), ")
-                                    Text(b.best).fontWeight(.semibold)
-                                }
-                                .font(.body.monospacedDigit())
+                                // QA S8: one Text so "Press," never sits alone on a line.
+                                (Text("\(b.exercise.name),\u{00A0}") + Text(b.best).fontWeight(.semibold))
+                                    .font(.body.monospacedDigit())
+                                    .fixedSize(horizontal: false, vertical: true)
                             } detail: { b.detail }
                         }
                     }
@@ -102,8 +103,6 @@ struct FinishView: View {
                         row(last: true) { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
                     }
                 }
-
-                healthLine.padding(.top, Theme.Spacing.s2)
 
                 if noting {
                     TextField("Note for this workout", text: Binding(get: { workout.note }, set: { workout.note = $0 }), axis: .vertical)
@@ -121,7 +120,8 @@ struct FinishView: View {
         .background(Theme.Colors.bgCanvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Button("Done", action: done).buttonStyle(PrimaryButtonStyle())
+                // QA S9: leaving sets behind reads as such.
+                Button(isPending && unlogged > 0 ? "Finish anyway" : "Done", action: done).buttonStyle(PrimaryButtonStyle())
                 if !noting {
                     Button("Add a note") { noting = true; noteFocused = true }.buttonStyle(TextActionStyle(secondary: true))
                 }
@@ -155,7 +155,7 @@ struct FinishView: View {
             Text("First time on these. Next time, they're your numbers to beat.")
         } else {
             Text("\(beaten.count) of \(targetCount)").fontWeight(.semibold).foregroundColor(Theme.Colors.textPrimary)
-                + Text(" targets beaten.")
+                + Text(" targets beaten") + Text(comparison)
         }
     }
 
@@ -168,6 +168,13 @@ struct FinishView: View {
             total += last.reduce(0) { $0 + $1.snapshot.volumeKg }
         }
         return any ? total : nil
+    }
+
+    /// QA nit 7 / AC 150: the happy-path lede compares with the last time.
+    private var comparison: String {
+        guard let prev = previousVolumeKg, prev > 0 else { return "." }
+        let word = workout.volumeKg >= prev ? "up" : "down"
+        return ", \(volumeText(workout.volumeKg)) moved, \(word) from \(volumeNumber(prev)) last time."
     }
 
     private var volumeDetail: String {
