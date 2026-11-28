@@ -16,6 +16,22 @@ on:
         description: "Run the iPhone UI tests (the watch build, counter tests and watch screenshots always run)"
         type: boolean
         default: true
+      xcode:
+        description: "Xcode major version (26 has the iOS 26 SDK the voice food log needs; same as testflight.yml)"
+        type: string
+        default: "26"
+      test_ios:
+        description: "iOS simulator major version for the UI tests (empty = Xcode's newest)"
+        type: string
+        default: "18"
+      food_screenshots:
+        description: "Capture the food log frames (iOS 26 light, dark) and the real voice gate on iOS 18 and 26"
+        type: boolean
+        default: true
+      extras:
+        description: "Watch and Live Activity screenshots and the Live Activity behaviour recording"
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -27,11 +43,11 @@ jobs:
     timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 16
+      - name: Select Xcode ${{ inputs.xcode || '26' }}
         timeout-minutes: 8
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_${{ inputs.xcode || '26' }}*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
           mkdir -p review-logs screenshots-review
@@ -60,7 +76,7 @@ jobs:
           grep -cE "warning:" review-logs/watch-build.log || true
           /usr/libexec/PlistBuddy -c Print build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist | tee review-logs/watch-info.txt
       - name: Watch screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 30
         run: scripts/watch-screenshots.sh build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app screenshots-review/watch
@@ -68,7 +84,16 @@ jobs:
         if: ${{ inputs.ios_tests }}
         run: |
           set -o pipefail
-          UDID=$(xcrun simctl create lift-ci "iPhone 16")
+          RT=""
+          if [ -n "${{ inputs.test_ios }}" ]; then
+            RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          rs=[r for r in json.load(sys.stdin)['runtimes'] if r.get('isAvailable') and r['platform']=='iOS' and r['version'].split('.')[0]=='${{ inputs.test_ios }}']
+          rs.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
+          print(rs[-1]['identifier'] if rs else '')")
+          fi
+          echo "UI test runtime: ${RT:-default}" | tee review-logs/ui-test-runtime.txt
+          UDID=$(xcrun simctl create lift-ci "iPhone 16" $RT)
           echo "$UDID" > review-logs/sim-udid.txt
           xcodebuild -project Lift.xcodeproj -scheme Lift -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build/dd \
@@ -84,18 +109,23 @@ jobs:
           test -s review-logs/embedded-widgets.txt
           xcrun simctl delete "$UDID" || true
       - name: Live Activity screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         run: scripts/liveactivity-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/liveactivity
       - name: Live Activity log-from-lock and bodyweight screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         run: scripts/la-bodyweight-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/la-bodyweight
       - name: Live Activity behaviour (recording + log)
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 14
         run: scripts/liveactivity-behaviour.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/liveactivity/behaviour
+      - name: Food log screenshots
+        if: ${{ !cancelled() && inputs.food_screenshots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: scripts/food-log-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/food-log
       - name: Screenshots
         if: ${{ !cancelled() && inputs.screenshots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review

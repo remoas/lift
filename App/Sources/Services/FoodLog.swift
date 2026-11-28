@@ -70,17 +70,13 @@ final class FoodLog {
             item.meal = meal
         }
         _ = LiftStore.save(context)
-        let health = settings.mealsToHealth
-        var healthTask: Task<Void, Never>?
-        if health {
-            let id = meal.id, title = meal.title, kcal = meal.kcal, protein = meal.protein, at = meal.loggedAt
-            healthTask = Task {
-                if let uuid = await HealthService.shared.saveMeal(id: id, title: title, kcal: kcal, protein: protein, at: at) {
-                    meal.healthKitID = uuid.uuidString
-                    _ = LiftStore.save(context)
-                }
+        let id = meal.id, title = meal.title, kcal = meal.kcal, protein = meal.protein, at = meal.loggedAt
+        let healthTask: Task<Void, Never>? = settings.mealsToHealth ? Task {
+            if let uuid = await HealthService.shared.saveMeal(id: id, title: title, kcal: kcal, protein: protein, at: at) {
+                meal.healthKitID = uuid.uuidString
+                _ = LiftStore.save(context)
             }
-        }
+        } : nil
         toasts.show("Meal saved", undo: { [weak self] in
             Task { @MainActor in
                 await healthTask?.value

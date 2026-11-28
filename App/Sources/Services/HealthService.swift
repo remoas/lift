@@ -56,9 +56,6 @@ final class HealthService {
 
     // MARK: Meals (AC 131)
 
-    private var foodTypes: Set<HKSampleType> {
-        [HKQuantityType(.dietaryProtein), HKQuantityType(.dietaryEnergyConsumed), HKCorrelationType(.food)]
-    }
     private var foodShareTypes: Set<HKSampleType> {
         [HKQuantityType(.dietaryProtein), HKQuantityType(.dietaryEnergyConsumed)]
     }

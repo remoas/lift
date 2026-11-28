@@ -47,10 +47,10 @@ final class FoodLogUITests: XCTestCase {
         optional.element(boundBy: 0).typeText("200")
         optional.element(boundBy: 1).tap()
         optional.element(boundBy: 1).typeText("10")
-        app.buttons["Add meal"].tap()
+        app.buttons["Add meal"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Oat bar"].waitForExistence(timeout: 5))
-        app.buttons["Undo"].tap()
+        app.buttons["Undo"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Oat bar"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.alerts.count, 0)
     }
@@ -61,9 +61,9 @@ final class FoodLogUITests: XCTestCase {
         XCTAssertTrue(text(app, containing: "About ").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Source: USDA FoodData Central"].exists)
         XCTAssertTrue(app.staticTexts["Estimates, based on what you said."].exists)
-        app.buttons["Save"].tap()
+        app.buttons["Save"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Undo"].exists)
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.exists)
     }
 
     /// AC 128: chips answer the follow-up and go straight to the meal (no Continue).
@@ -72,10 +72,10 @@ final class FoodLogUITests: XCTestCase {
         XCTAssertTrue(text(app, containing: "How big").waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Not sure"].exists)
         XCTAssertFalse(app.buttons["Continue"].exists)
-        app.buttons["Not sure"].tap()
+        app.buttons["Not sure"].firstMatch.tap()
         // At most two questions, then This meal.
         if text(app, containing: "How big").waitForExistence(timeout: 2) || text(app, containing: "cooked with oil").exists {
-            app.buttons["Not sure"].tap()
+            app.buttons["Not sure"].firstMatch.tap()
         }
         XCTAssertTrue(app.staticTexts["This meal"].waitForExistence(timeout: 5))
     }

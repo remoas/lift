@@ -28,6 +28,7 @@ public struct FollowUp: Hashable, Sendable, Identifiable {
         public let label: String
         public let grams: Double?
         public let fdcId: Int?
+        public init(label: String, grams: Double?, fdcId: Int?) { self.label = label; self.grams = grams; self.fdcId = fdcId }
     }
     public var id: String { "\(itemID)-\(kind)" }
     public let itemID: Int

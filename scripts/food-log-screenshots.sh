@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Food log frames (design/food-log/spec.md, ACs 124–138) in light and dark on an
+# iPhone 16 with the newest iOS 26 runtime, plus the real voice gate on iOS 18
+# (mic hidden) and iOS 26. DEBUG build only: in-memory fixtures behind
+# -LiftFixture; every number comes from the bundled USDA table.
+set -euo pipefail
+APP="$1"; OUT="${2:-screenshots-review/food-log}"
+BUNDLE=com.benspink.lift
+FRAMES=(fl-01-today fl-01b-today-goal fl-01c-today-no-mic fl-01d-today-active fl-02-listening fl-02b-estimating fl-03-parsed
+  fl-04-follow-up fl-05-saved fl-06-edit fl-07-permission fl-08-preparing fl-09-type fl-11-no-match fl-12-settings fl-13-meal)
+mkdir -p "$OUT"
+runtime() { # major → newest matching runtime identifier
+  xcrun simctl list runtimes -j | python3 -c "
+import json,sys
+rs=[r for r in json.load(sys.stdin)['runtimes'] if r.get('isAvailable') and r['platform']=='iOS' and r['version'].split('.')[0]=='$1']
+rs.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
+print(rs[-1]['identifier'] if rs else '')"
+}
+boot() { # name runtime-id → UDID
+  local udid
+  udid=$(xcrun simctl create "$1" "iPhone 16" ${2:+"$2"})
+  {
+    xcrun simctl boot "$udid"
+    xcrun simctl bootstatus "$udid" -b
+    xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+    xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+    xcrun simctl install "$udid" "$APP"
+    xcrun simctl privacy "$udid" grant notifications "$BUNDLE" || true
+  } >&2
+  echo "$udid"
+}
+shoot() { # udid frame appearance file
+  xcrun simctl ui "$1" appearance "$3"
+  xcrun simctl terminate "$1" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl launch "$1" "$BUNDLE" -LiftFixture "$2" >/dev/null
+  sleep 3
+  xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
+}
+R26=$(runtime 26); R18=$(runtime 18)
+echo "iOS 26 runtime: ${R26:-none}; iOS 18 runtime: ${R18:-none}" | tee "$OUT/runtimes.txt"
+U26=$(boot lift-food-26 "$R26")
+trap 'xcrun simctl delete "$U26" >/dev/null 2>&1 || true; [ -n "${U18:-}" ] && xcrun simctl delete "$U18" >/dev/null 2>&1 || true' EXIT
+for f in "${FRAMES[@]}"; do shoot "$U26" "$f" light "$f-light"; shoot "$U26" "$f" dark "$f-dark"; done
+# The real gate: whatever this simulator's SpeechTranscriber reports.
+shoot "$U26" fl-01e-real-gate light fl-01e-real-gate-ios26-light
+xcrun simctl delete "$U26" >/dev/null 2>&1 || true
+if [ -n "$R18" ]; then
+  U18=$(boot lift-food-18 "$R18")
+  shoot "$U18" fl-01e-real-gate light fl-01e-real-gate-ios18-light
+  shoot "$U18" fl-01e-real-gate dark fl-01e-real-gate-ios18-dark
+fi
+ls "$OUT" | tee "$OUT/index.txt" | wc -l
