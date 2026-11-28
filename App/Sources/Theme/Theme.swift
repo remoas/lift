@@ -16,12 +16,16 @@ enum Theme {
         static let textSecondary = Color("textSecondary")
         static let textTertiary = Color("textTertiary")
         static let accent = Color("accent")
+        /// Orange for text and glyphs (not fills). Light #AD3A0B, dark #FF8A3D.
+        static let accentText = Color("accentText")
+        /// #FF8A3D, for Ember text on a dark surface in both appearances (toast Undo).
+        static let accentOnDark = Color(red: 1, green: 0x8A / 255, blue: 0x3D / 255)
+        /// #141413 / #F5F4F1 — the always-dark toast fill and its ink.
+        static let toastFill = Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x13 / 255)
+        static let toastInk = Color(red: 0xF5 / 255, green: 0xF4 / 255, blue: 0xF1 / 255)
         static let accentPressed = Color("accentPressed")
         static let onAccent = Color("onAccent")
         static let accentSoft = Color("accentSoft")
-        /// All orange text and glyphs (spec v2 §2): #AD3A0B / #FF8A3D, 5.21:1 on light bgSunken.
-        /// `accent` is for fills only.
-        static let accentText = Color("accentText")
         /// Rest ring stroke: Ember as a progress stroke, never a fill (spec v2 decision 1).
         static let restRing = accent
         /// History heat map, light to strong (used from phase 4).
@@ -164,8 +168,10 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: Theme.Size.primaryButton)
-            .foregroundStyle(Theme.Colors.onAccent.opacity(isEnabled ? 1 : 0.8))
-            .background((configuration.isPressed ? Theme.Colors.accentPressed : Theme.Colors.accent).opacity(isEnabled ? 1 : 0.45),
+            .foregroundStyle(isEnabled ? Theme.Colors.onAccent : Theme.Colors.textSecondary)
+            .background(isEnabled
+                        ? (configuration.isPressed ? Theme.Colors.accentPressed : Theme.Colors.accent)
+                        : Theme.Colors.bgSunken,
                         in: .continuous(Theme.Radius.button))
     }
 }

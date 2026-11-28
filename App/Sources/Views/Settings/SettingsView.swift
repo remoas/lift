@@ -77,6 +77,7 @@ struct SettingsView: View {
                     Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
                         .foregroundStyle(Theme.Colors.textSecondary)
                 }
+                .id("food")
 
                 Section {
                     LabeledContent { Text(healthText) } label: { SettingsLabel("Apple Health", "heart.text.square") }
@@ -102,6 +103,15 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            #if DEBUG
+            .onAppear {
+                if FoodFixtures.frame == "fl-14-settings" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        proxy.scrollTo("food", anchor: .center)
+                    }
+                }
+            }
+            #endif
             .sheet(item: Binding(get: { exportURL.map(ShareItem.init) }, set: { exportURL = $0?.url })) { item in
                 ShareSheet(url: item.url)
             }

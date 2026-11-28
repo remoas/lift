@@ -59,6 +59,7 @@ struct FoodLogSheet: View {
     @State private var editKcal = ""
     @State private var editProtein = ""
     @State private var editNote = ""
+    @State private var detent: PresentationDetent = .fraction(0.56)
 
     init(mode: FoodSheetMode, initialStage: Stage? = nil) {
         self.mode = mode
@@ -83,13 +84,14 @@ struct FoodLogSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.Colors.bgCanvas)
         .animation(reduceMotion ? Theme.Motion.fadeReduced : Theme.Motion.springBanner, value: stage)
-        .presentationDetents(detents)
+        .presentationDetents(detents, selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)  // AC 135: 28 pt sheet top radius
         .presentationBackground(Theme.Colors.bgCanvas)
         .overlay { ToastOverlay() }
         .task { await begin() }
         .onChange(of: capture.phase) { _, phase in follow(phase) }
+        .onChange(of: stage) { _, _ in preferLargeDetent() }
         .onDisappear { capture.cancel() }
     }
 
@@ -219,11 +221,15 @@ struct FoodLogSheet: View {
                         .frame(height: Theme.Size.stepper)
                 } else {
                     Button(action: stopAndEstimate) {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(Theme.Colors.onAccent)
-                            .frame(width: 22, height: 22)
-                            .frame(width: Theme.Size.stepper, height: Theme.Size.stepper)
-                            .background(Theme.Colors.accent, in: Circle())
+                        Circle()
+                            .fill(Theme.Colors.accent)
+                            .frame(width: 66, height: 66)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(Theme.Colors.onAccent)
+                                    .frame(width: 22, height: 22)
+                            }
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop")
@@ -240,6 +246,7 @@ struct FoodLogSheet: View {
             .font(.body)
             .foregroundStyle(Theme.Colors.textSecondary)
             .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+            .contentShape(Rectangle())
             .buttonStyle(.plain)
             .padding(.bottom, Theme.Spacing.s4)
     }
@@ -270,7 +277,8 @@ struct FoodLogSheet: View {
                             Text(option.label)
                                 .font(.body.weight(.medium).monospacedDigit())
                                 .foregroundStyle(selected ? Theme.Colors.onAccent : Theme.Colors.textPrimary)
-                                .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .contentShape(Rectangle())
                                 .background(selected ? Theme.Colors.accent : Theme.Colors.bgSunken, in: .continuous(Theme.Radius.chip))
                         }
                         .buttonStyle(.plain)
@@ -335,11 +343,6 @@ struct FoodLogSheet: View {
                             Divider().overlay(Theme.Colors.separator)
                         }
                         .padding(.top, Theme.Spacing.s2)
-                        if draft.hasUSDA {
-                            Text(FoodTable.sourceLine)
-                                .font(.footnote).foregroundStyle(Theme.Colors.textSecondary)
-                                .padding(.top, Theme.Spacing.s3)
-                        }
                         if let meal = savedMeal {
                             Button("Delete meal") {
                                 FoodLog.shared.delete(meal, context: context, toasts: toasts)
@@ -347,12 +350,19 @@ struct FoodLogSheet: View {
                             }
                             .font(.body).foregroundStyle(Theme.Colors.danger)
                             .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+                            .contentShape(Rectangle())
                             .buttonStyle(.plain)
                             .padding(.top, Theme.Spacing.s4)
                         }
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                // Pinned under the items, above Save, so a 0.56 detent can't hide it (QA S1).
+                if draft.hasUSDA {
+                    Text(FoodTable.sourceLine)
+                        .font(.footnote).foregroundStyle(Theme.Colors.textSecondary)
+                        .padding(.top, Theme.Spacing.s3)
+                }
                 if savedMeal == nil {
                     Button(savedMeal == nil ? "Save meal" : "Save", action: save)
                         .buttonStyle(PrimaryButtonStyle())
@@ -417,6 +427,7 @@ struct FoodLogSheet: View {
                         Button("Delete item") { deleteItem(item) }
                             .font(.body).foregroundStyle(Theme.Colors.danger)
                             .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+                            .contentShape(Rectangle())
                             .buttonStyle(.plain)
                             .padding(.top, Theme.Spacing.s4)
                     }
@@ -498,6 +509,15 @@ struct FoodLogSheet: View {
         stage = .parsed
     }
 
+
+    private func preferLargeDetent() {
+        switch stage {
+        case .type(.plain): break
+        case .type, .edit: detent = .large
+        default: break
+        }
+    }
+
     // MARK: Type a meal (manual form) and errors (07)
 
     private func typeForm(_ reason: TypeReason) -> some View {
@@ -520,7 +540,7 @@ struct FoodLogSheet: View {
                         errorHeader("Couldn’t hear that", "Try again, or type the meal instead.")
                         Button("Try again") { stage = .listening; Task { await capture.start() } }.buttonStyle(TextActionStyle())
                     case .noMatch:
-                        errorHeader("Couldn’t estimate this meal", "Nothing in the food table matched what you said. Add it with your own numbers, or leave them empty.")
+                        errorHeader("Not in the food table", "Nothing matched what you said. Add it with your own numbers, or leave them empty.")
                         if let t = draft?.transcript, !t.isEmpty {
                             Text("“\(t)”").font(.body).foregroundStyle(Theme.Colors.textPrimary)
                                 .padding(.top, Theme.Spacing.s1)
@@ -528,15 +548,15 @@ struct FoodLogSheet: View {
                     }
                     VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
                         Text("Food").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                        inputBox(TextField("Food name", text: $typedName).submitLabel(.next))
+                        inputBox("Food name", text: $typedName)
                         HStack(spacing: Theme.Spacing.s3) {
                             VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
                                 Text("Calories").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                                inputBox(TextField("Optional", text: $typedKcal).keyboardType(.numberPad))
+                                inputBox("Optional", text: $typedKcal, keyboard: .numberPad, submit: .next)
                             }
                             VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
                                 Text("Protein, g").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                                inputBox(TextField("Optional", text: $typedProtein).keyboardType(.numberPad))
+                                inputBox("Optional", text: $typedProtein, keyboard: .numberPad, submit: .done)
                             }
                         }
                         .padding(.top, Theme.Spacing.s2)
@@ -548,7 +568,8 @@ struct FoodLogSheet: View {
             Button("Add meal", action: addTyped)
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(typedName.trimmingCharacters(in: .whitespaces).isEmpty)
-                .padding(.vertical, Theme.Spacing.s4)
+                .padding(.top, Theme.Spacing.s5)
+                .padding(.bottom, Theme.Spacing.s4)
         }
     }
 
@@ -559,13 +580,17 @@ struct FoodLogSheet: View {
         }
     }
 
-    private func inputBox<V: View>(_ field: V) -> some View {
-        field
+    /// Prompt in textSecondary so placeholders hold 4.5:1 on bgSunken (QA S10).
+    private func inputBox(_ prompt: String, text: Binding<String>, keyboard: UIKeyboardType = .default, submit: SubmitLabel = .next) -> some View {
+        TextField("", text: text, prompt: Text(prompt).foregroundStyle(Theme.Colors.textSecondary))
+            .keyboardType(keyboard)
+            .submitLabel(submit)
             .font(.body.monospacedDigit())
             .foregroundStyle(Theme.Colors.textPrimary)
             .padding(.horizontal, Theme.Spacing.s4)
             .frame(minHeight: Theme.Size.hit)
             .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.control))
+            .accessibilityLabel(prompt)
     }
 
     /// Typed figures are stored as entered, not looked up (AC 132).
@@ -593,7 +618,11 @@ struct FoodLogSheet: View {
         default: capture.debugSet(.finished, transcript: text)
         }
         chosenChip = chip
+        if case .type(.noMatch) = s {
+            typedName = text.isEmpty ? "" : text.prefix(1).uppercased() + text.dropFirst()
+        }
         stage = s
+        preferLargeDetent()
     }
     func debugEditFirst(where match: (ItemDraft) -> Bool) {
         if let item = draft?.items.first(where: match) { beginEdit(item) }

@@ -33,9 +33,12 @@ boot() { # name runtime-id → UDID
 }
 shoot() { # udid frame appearance file
   xcrun simctl ui "$1" appearance "$3"
+  # Appearance needs a beat before launch; fl-13 dark was a light-mode duplicate (QA S4).
+  sleep 1
   xcrun simctl terminate "$1" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl launch "$1" "$BUNDLE" -LiftFixture "$2" >/dev/null
-  sleep 3
+  # Settings scrolls to Food; saved toast animates in.
+  if [[ "$2" == fl-14-settings || "$2" == fl-09-saved ]]; then sleep 4; else sleep 3; fi
   xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
 }
 R26=$(runtime 26); R18=$(runtime 18)

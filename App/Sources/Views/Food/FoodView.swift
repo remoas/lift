@@ -25,6 +25,7 @@ struct FoodView: View {
         let total = food.protein(meals, goal: settings.proteinGoal)
         let kcal = today.reduce(0) { $0 + $1.kcal }
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
@@ -52,22 +53,45 @@ struct FoodView: View {
                                 .accessibilityHint("Edit meal")
                                 .listRowSeparatorTint(Theme.Colors.separator)
                                 .listRowBackground(Theme.Colors.bgCanvas)
+                                .id(meal.id)
                                 .swipeActions(edge: .trailing) {
                                     Button("Delete", role: .destructive) { food.delete(meal, context: context, toasts: toasts) }
                                 }
                         }
-                        if food.voiceAvailable { typeLink }
+                        if food.voiceAvailable { typeLink.id("type-link") }
                     } header: {
                         Text("Meals today")
                             .font(Theme.Fonts.label).foregroundStyle(Theme.Colors.textPrimary).textCase(nil)
                     }
                 } else if food.voiceAvailable {
-                    Section { typeLink }
+                    Section { typeLink.id("type-link") }
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgCanvas)
+            // Reserve the pill (and the toast, when it's up) inside the scroll,
+            // so Type a meal and the meal just saved sit above both (QA S2).
+            .contentMargins(.bottom, listBottomClearance, for: .scrollContent)
+            // Overlay, not safeAreaInset: the margin above is the reserved slot
+            // for the pill (and toast), so the two don't stack and also don't overlap content.
+            .overlay(alignment: .bottom) {
+                if food.voiceAvailable {
+                    MicPill { sheet = .voice }
+                        .padding(.bottom, Theme.Spacing.s3)
+                        .padding(.top, Theme.Spacing.s2)
+                }
+            }
+            .onChange(of: today.count) { _, _ in
+                DispatchQueue.main.async {
+                    if food.voiceAvailable {
+                        proxy.scrollTo("type-link", anchor: .bottom)
+                    } else if let last = today.last {
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    }
+                }
+            }
+            }
             .navigationTitle("Food")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -77,19 +101,19 @@ struct FoodView: View {
                     .accessibilityLabel("Settings")
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if food.voiceAvailable {
-                    MicPill { sheet = .voice }
-                        .padding(.bottom, Theme.Spacing.s3)
-                        .padding(.top, Theme.Spacing.s2)
-                }
-            }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
         .sheet(item: $sheet) { mode in FoodLogSheet(mode: mode) }
         #if DEBUG
         .onAppear(perform: applyFixture)
         #endif
+    }
+
+    /// Pill height (56 + 8 + 12) plus the 52 pt toast and a gap, when shown.
+    private var listBottomClearance: CGFloat {
+        let pill: CGFloat = food.voiceAvailable ? 56 + Theme.Spacing.s2 + Theme.Spacing.s3 : 0
+        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 : 0
+        return pill + toast
     }
 
     /// Small text link under the meals, away from the mic (AC 125).
@@ -169,7 +193,7 @@ private struct MealRow: View {
         let estimated = meal.kcal > 0 || meal.protein > 0
         HStack(spacing: Theme.Spacing.s3) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(meal.title).font(.body.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary).lineLimit(1)
+                Text(meal.title).font(.body.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary).lineLimit(2)
                 Text(detail(estimated))
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary).lineLimit(1)
             }
@@ -181,7 +205,7 @@ private struct MealRow: View {
                     .font(.subheadline.monospacedDigit())
             }
         }
-        .frame(minHeight: Theme.Size.groupedRow)
+        .frame(minHeight: 58)
         .contentShape(Rectangle())
     }
 

@@ -16,8 +16,7 @@ public struct EstimatedItem: Hashable, Sendable, Identifiable {
 
     /// "Protein shake, 2 scoops": the words as said, first letter capitalized.
     public var displayName: String {
-        let p = spoken.phrase
-        return p.prefix(1).uppercased() + p.dropFirst()
+        return EstimateText.spokenName(spoken.phrase)
     }
 }
 

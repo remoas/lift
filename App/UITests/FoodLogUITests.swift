@@ -106,4 +106,26 @@ final class FoodLogUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["This meal"].waitForExistence(timeout: 5))
     }
+
+
+    /// AC 131 / Decision 3–4: Settings has a Food group, both toggles off by default.
+    func testSettingsShowsFoodGroup() {
+        let app = launch("fl-14-settings")
+        let protein = app.switches["Protein goal"]
+        XCTAssertTrue(protein.waitForExistence(timeout: 10))
+        XCTAssertEqual(protein.value as? String, "0")
+        let health = app.switches["Save meals to Apple Health"]
+        XCTAssertTrue(health.exists)
+        XCTAssertEqual(health.value as? String, "0")
+    }
+
+    /// AC 133: a miss shows the transcript and “Not in the food table”, with a type path.
+    func testNoMatchShowsTypePath() {
+        let app = launch("fl-13-no-match")
+        XCTAssertTrue(text(app, containing: "Not in the food table").waitForExistence(timeout: 10))
+        XCTAssertTrue(text(app, containing: "zzqx florp").exists)
+        XCTAssertTrue(app.textFields["Food name"].exists)
+        XCTAssertTrue(app.buttons["Add meal"].exists)
+        XCTAssertFalse(app.buttons["Stop"].exists)
+    }
 }

@@ -209,6 +209,9 @@ final class TextAndTotalsTests: XCTestCase {
         XCTAssertNil(DailyProtein(grams: 160, goal: 150).toGo)
         XCTAssertEqual(DailyProtein(grams: 160, goal: 150).caption(kcal: 2000, meals: 4), "About 2,000 kcal across 4 meals.")
         XCTAssertEqual(EstimateText.grouped(12345678), "12,345,678")
+        XCTAssertEqual(EstimateText.spokenName("a greek yogurt"), "A Greek yogurt")
+        XCTAssertEqual(EstimateText.spokenName("two eggs"), "Two eggs")
+
         XCTAssertEqual(g.progress!, 52.2 / 150, accuracy: 0.001)
         XCTAssertNil(DailyProtein(grams: 10, goal: 0).goal)
         XCTAssertEqual(DailyProtein(grams: 400, goal: 150).progress, 1)
