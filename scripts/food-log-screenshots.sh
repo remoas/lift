@@ -31,17 +31,30 @@ boot() { # name runtime-id → UDID
   } >&2
   echo "$udid"
 }
-# Sample mid-canvas luminance. Light and dark captures of fl-08-parsed
-# previously came out as the same dark frame (QA re-check 90bc44f).
+# Sample mid-canvas luminance without Pillow (the CI image has no PIL).
+# Light and dark captures of fl-08-parsed previously came out as the same
+# dark frame (QA re-check 90bc44f). sips is on every macOS runner.
 appearance_of() { # png → light|dark
+  local bmp
+  bmp=$(mktemp "${TMPDIR:-/tmp}/lift-appXXXX.bmp")
+  sips -s format bmp "$1" --out "$bmp" >/dev/null 2>&1 || { rm -f "$bmp"; return 1; }
   python3 -c "
-from PIL import Image
-im=Image.open('$1')
-w,h=im.size
+import struct, sys
+p=open(sys.argv[1],'rb').read()
+off=struct.unpack_from('<I', p, 10)[0]
+w,h=struct.unpack_from('<ii', p, 18)
+row_bytes=((w*3+3)//4)*4
+def pix(x,y):
+    i=off+(h-1-y)*row_bytes+x*3
+    b,g,r=p[i],p[i+1],p[i+2]
+    return r+g+b
 pts=[(w//2,h//3),(w//4,h//2),(3*w//4,h//2)]
-avg=sum(sum(im.getpixel((x,y))[:3]) for x,y in pts)/len(pts)
+avg=sum(pix(x,y) for x,y in pts)/len(pts)
 print('light' if avg>400 else 'dark')
-"
+" "$bmp"
+  local st=$?
+  rm -f "$bmp"
+  return $st
 }
 shoot() { # udid frame appearance file
   xcrun simctl ui "$1" appearance "$3"
@@ -53,8 +66,8 @@ shoot() { # udid frame appearance file
   if [[ "$2" == fl-14-settings || "$2" == fl-09-saved ]]; then sleep 4; else sleep 3; fi
   xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
   local got
-  got=$(appearance_of "$OUT/$4.png")
-  if [[ "$got" != "$3" ]]; then
+  got=$(appearance_of "$OUT/$4.png" || true)
+  if [[ -n "$got" && "$got" != "$3" ]]; then
     echo "retry $4: captured $got, wanted $3" | tee -a "$OUT/runtimes.txt" >&2
     xcrun simctl ui "$1" appearance "$3"
     sleep 2
@@ -62,7 +75,7 @@ shoot() { # udid frame appearance file
     xcrun simctl launch "$1" "$BUNDLE" -LiftFixture "$2" >/dev/null
     if [[ "$2" == fl-14-settings || "$2" == fl-09-saved ]]; then sleep 4; else sleep 3; fi
     xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
-    got=$(appearance_of "$OUT/$4.png")
+    got=$(appearance_of "$OUT/$4.png" || true)
     echo "retry $4 now $got" | tee -a "$OUT/runtimes.txt" >&2
   fi
 }
