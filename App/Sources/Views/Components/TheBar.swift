@@ -5,6 +5,8 @@ import SwiftUI
 struct TheBar: ViewModifier {
     /// false fades the bar out (fadeReduced) so only one bar is ever on screen.
     var visible: Bool = true
+    /// Ember by default; onAccent on an Ember fill (redesign v2: never Ember on Ember).
+    var color: Color = Theme.Colors.accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
 
@@ -12,7 +14,7 @@ struct TheBar: ViewModifier {
         content
             .overlay(alignment: .bottomLeading) {
                 Capsule(style: .continuous)
-                    .fill(Theme.Colors.accent)
+                    .fill(color)
                     .frame(height: Theme.Size.bar)
                     .scaleEffect(x: drawn || reduceMotion ? 1 : 0, anchor: .leading)
                     .opacity((reduceMotion && !drawn) || !visible ? 0 : 1)
@@ -27,5 +29,5 @@ struct TheBar: ViewModifier {
 }
 
 extension View {
-    func theBar(visible: Bool = true) -> some View { modifier(TheBar(visible: visible)) }
+    func theBar(visible: Bool = true, color: Color = Theme.Colors.accent) -> some View { modifier(TheBar(visible: visible, color: color)) }
 }

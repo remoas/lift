@@ -20,7 +20,10 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + FoodFixtures.frames
+    ] + redesignFrames + FoodFixtures.frames
+
+    /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
+    static let redesignFrames = ["05d-set-editor-heavy"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -177,6 +180,11 @@ enum Fixtures {
                 let cal = Calendar.current
                 for d in [12, 9, 5, 2] { b.session(["pendulum-row"], at: cal.date(byAdding: .day, value: -d, to: Date())!, bump: 0) }
                 exercise = b.exercise("pendulum-row")
+            case "05d-set-editor-heavy":
+                // Plate diagram wrap: 675 lb is seven 45s a side (two rows).
+                let w = b.active(Builder.pull, doneSets: 1)
+                if let open = w.groups.first?.sets.first(where: { !$0.isDone }) { open.weight = 675; open.reps = 1 }
+                workout = w
             case "10b-history-pullup":
                 workout = b.latestFinished(containing: "pullups")
             case "10c-history-pullup-belt":
@@ -372,7 +380,7 @@ struct FixtureRoot: View {
         case "fl-16-log":
             if let w = Fixtures.workout { RootView(workout: w) }
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
-        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit":
+        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }

@@ -32,6 +32,10 @@ on:
         description: "Watch and Live Activity screenshots and the Live Activity behaviour recording"
         type: boolean
         default: true
+      redesign:
+        description: "Redesign v2 review frames (iOS 26 light, dark, AX3; and iOS 18)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -129,6 +133,15 @@ jobs:
       - name: Screenshots
         if: ${{ !cancelled() && inputs.screenshots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review
+      - name: Redesign v2 screenshots (iOS 26)
+        if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 20
+        run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios26
+      - name: Redesign v2 screenshots (iOS 18)
+        if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios18 18
       - name: Screen recordings
         if: ${{ !cancelled() && inputs.recordings && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/recordings.sh screenshots-review/recordings review-logs/recordings.log

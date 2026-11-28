@@ -9,13 +9,14 @@ struct TickRing: View {
 
     private var diameter: CGFloat { state == .current ? Theme.Size.ringCurrent : Theme.Size.ring }
     private var filled: Bool { state == .done || state == .best }
-    private var fill: Color { state == .best ? Theme.Colors.accent : Theme.Colors.textPrimary }
+    /// Redesign v2: a best is logged like any set; orange is the current set's only.
+    private var fill: Color { Theme.Colors.textPrimary }
     private var stroke: Color {
         switch state {
         case .current: return Theme.Colors.accent
         case .upcoming: return Theme.Colors.controlStroke
         case .done: return Theme.Colors.textPrimary
-        case .best: return Theme.Colors.accent
+        case .best: return Theme.Colors.textPrimary
         }
     }
 
@@ -29,7 +30,7 @@ struct TickRing: View {
                     .scaleEffect(filled ? 1 : 0.001)
                 Image(systemName: "checkmark")
                     .font(.system(size: diameter * 0.42, weight: .bold))
-                    .foregroundStyle(state == .best ? Theme.Colors.onAccent : Theme.Colors.bgCanvas)
+                    .foregroundStyle(Theme.Colors.bgRaised)
                     .opacity(filled ? 1 : 0)
             }
             .frame(width: diameter, height: diameter)

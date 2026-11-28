@@ -28,18 +28,18 @@ struct PRBannerView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text("New best")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.accent)
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .opacity(copyHidden ? 0 : 1)
                 HStack(spacing: 0) {
                     Text("\(content.exercise), ").opacity(copyHidden ? 0 : 1)
                     headline
                 }
                 .font(Theme.Fonts.title.monospacedDigit())
-                .foregroundStyle(Theme.Colors.textPrimary)
+                .foregroundStyle(Theme.Colors.onAccent)
                 .padding(.bottom, Theme.Spacing.s2)
                 Text(content.why)
                     .font(Theme.Fonts.secondary)
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .foregroundStyle(Theme.Colors.onAccent.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(copyHidden ? 0 : 1)
             }
@@ -48,8 +48,8 @@ struct PRBannerView: View {
             .background {
                 let r = atRow ? Theme.Radius.button : Theme.Radius.banner
                 RoundedRectangle(cornerRadius: r, style: .continuous)
-                    .fill(Theme.Colors.bgRaised)
-                    .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(Theme.Colors.separator, lineWidth: 0.5))
+                    // Redesign v2: the banner is a full Ember fill; its copy and bar are onAccent.
+                    .fill(Theme.Colors.accent)
                     .shadow(color: Theme.Colors.scrim.opacity(atRow ? 0 : 0.35), radius: 14, y: 6)
             }
         }
@@ -89,7 +89,7 @@ struct PRBannerView: View {
     @ViewBuilder private var headline: some View {
         let text = Text(content.headline).contentTransition(.numericText())
         // The bar draws only after the copy is in, never on the set row.
-        if !morphing || (landed && copyIn) { text.theBar().id(content.headline) } else { text }
+        if !morphing || (landed && copyIn) { text.theBar(color: Theme.Colors.onAccent).id(content.headline) } else { text }
     }
 }
 

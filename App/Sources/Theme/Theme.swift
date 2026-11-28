@@ -174,12 +174,15 @@ struct PrimaryButtonStyle: ButtonStyle {
 /// Accent only for the primary text actions (Add exercise, Back to workout,
 /// Save workouts to Apple Health); secondary ones (Add set, Not now, Add a
 /// note) pass `secondary: true` (QA quick-log 13).
+/// Redesign v2: `neutral` is textPrimary semibold, for actions on workout and
+/// Finish screens, where orange is kept to the current set and Done.
 struct TextActionStyle: ButtonStyle {
     var secondary = false
+    var neutral = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body)
-            .foregroundStyle(secondary ? Theme.Colors.textSecondary : Theme.Colors.accentText)
+            .font(neutral ? .body.weight(.semibold) : .body)
+            .foregroundStyle(neutral ? Theme.Colors.textPrimary : secondary ? Theme.Colors.textSecondary : Theme.Colors.accentText)
             .frame(minHeight: Theme.Size.hit)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)

@@ -37,7 +37,7 @@ struct SetRowView: View {
         .padding(.horizontal, Theme.Spacing.s3)
         .background {
             if model.state == .current {
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(Theme.Colors.accentSoft)
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(Theme.Colors.accentSoft)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -66,7 +66,7 @@ struct SetRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                     if model.weightText == nil {
                         Text("Add weight").font(.body.weight(.semibold))
-                            .foregroundStyle(model.state == .current ? Theme.Colors.accent : Theme.Colors.textSecondary)
+                            .foregroundStyle(model.state == .current ? Theme.Colors.accentText : Theme.Colors.textSecondary)
                         Text("× \(model.reps)").font(Theme.Fonts.setValue)
                     } else if model.loadKind != .loaded {
                         // "Bodyweight × 12" or "BW + 25 lb × 8", never "0 lb × 12".
@@ -78,9 +78,12 @@ struct SetRowView: View {
                         Text("× \(model.reps)").font(Theme.Fonts.setValue)
                     }
                     if model.state == .best {
+                        // Neutral tag (redesign v2): orange stays on the current set.
                         Text("Best")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.Colors.accent)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.textPrimary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Theme.Colors.bgSunken, in: .continuous(6))
                             .padding(.leading, Theme.Spacing.s1)
                     }
                 }

@@ -58,20 +58,20 @@ struct FinishView: View {
                 lede.font(.body).foregroundStyle(Theme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
                 if isPending, unlogged > 0 {
                     Button("Back to workout", action: onBack)
-                        .buttonStyle(TextActionStyle())
+                        .buttonStyle(TextActionStyle(neutral: true))
                         .frame(minHeight: Theme.Size.hit)
                 }
 
                 if !beaten.isEmpty {
                     section("Targets beaten") {
+                        // Redesign v2: one orange on Finish (Done), so no bar here.
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
-                            row {
+                            row(exercise: b.exercise, last: i == beaten.count - 1) {
                                 HStack(spacing: 0) {
                                     Text("\(b.exercise.name), ")
-                                    if i == 0 { Text(b.best).theBar() } else { Text(b.best) }
+                                    Text(b.best).fontWeight(.semibold)
                                 }
                                 .font(.body.monospacedDigit())
-                                .padding(.bottom, i == 0 ? Theme.Spacing.s1 : 0)
                             } detail: { b.detail }
                         }
                     }
@@ -79,7 +79,7 @@ struct FinishView: View {
 
                 if !loggedGroups.isEmpty {
                     section("Volume") {
-                        row { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
+                        row(last: true) { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
                     }
                 }
 
@@ -162,7 +162,7 @@ struct FinishView: View {
             Label("Saves to Apple Health when you tap Done", systemImage: "heart").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
         case .ask:
             HStack(spacing: Theme.Spacing.s4) {
-                Button("Save workouts to Apple Health") { Task { await askHealth() } }.buttonStyle(TextActionStyle())
+                Button("Save workouts to Apple Health") { Task { await askHealth() } }.buttonStyle(TextActionStyle(neutral: true))
                 Button("Not now") { settings.healthEnabled = false; health = .idle }
                     .buttonStyle(TextActionStyle(secondary: true))
             }
@@ -181,18 +181,26 @@ struct FinishView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).sectionLabel().padding(.bottom, Theme.Spacing.s2)
-            content()
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, Theme.Spacing.s4)
+                .cardSurface()
         }
         .padding(.top, Theme.Spacing.section - Theme.Spacing.s3)
     }
 
-    private func row<Title: View>(@ViewBuilder title: () -> Title, detail: () -> String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            title().foregroundStyle(Theme.Colors.textPrimary)
-            Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+    private func row<Title: View>(exercise: Exercise? = nil, last: Bool = false, @ViewBuilder title: () -> Title, detail: () -> String) -> some View {
+        HStack(spacing: Theme.Spacing.s3) {
+            if let exercise {
+                ExerciseThumb(mediaRef: exercise.mediaRef, primary: exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title().foregroundStyle(Theme.Colors.textPrimary)
+                Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+            }
         }
+        .padding(.vertical, Theme.Spacing.s3)
         .frame(maxWidth: .infinity, minHeight: Theme.Size.setRow, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5) } }
     }
 
     // MARK: Logic

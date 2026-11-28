@@ -14,7 +14,9 @@ struct SetEditorSheet: View {
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 56
+    /// Redesign v2: 72 pt rounded heavy at Large, capped so AX sizes keep the steppers on one line.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 72
+    private var heroSize: CGFloat { min(heroScaled, 104) }
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var weightText = ""
@@ -92,11 +94,28 @@ struct SetEditorSheet: View {
                     StepperCircle(symbol: "plus", label: loadKind == .assisted ? "More assistance" : "More weight") { adjustWeight(step) }
                 }
                 if isBodyweightLike, entry.weight > 0 {
-                    Text(LoadText.pair(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
-                        .font(Theme.Fonts.secondary)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .monospacedDigit()
+                    // "Logged as" tile (redesign v2): what the row will say, with a way back to bodyweight.
+                    HStack(spacing: Theme.Spacing.s3) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Logged as").font(Theme.Fonts.caption).foregroundStyle(Theme.Colors.textSecondary)
+                            Text(LoadText.pair(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
+                                .font(.body.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Theme.Colors.textPrimary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 0)
+                        Button("Clear") {
+                            entry.weight = 0
+                            addingWeight = false
+                            focus = nil
+                            syncTexts()
+                        }
+                        .buttonStyle(TextActionStyle(secondary: true))
+                        .accessibilityLabel(loadKind == .assisted ? "Clear assistance" : "Clear added weight")
+                    }
+                    .padding(.horizontal, Theme.Spacing.s4)
+                    .padding(.vertical, Theme.Spacing.s2)
+                    .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.chip))
                 }
             } else {
                 Text("Bodyweight")
@@ -115,10 +134,18 @@ struct SetEditorSheet: View {
             }
 
             if exercise?.equipment.usesPlates == true, entry.weight > 0 {
-                Text(WeightText.plateLine(target: entry.weight, plates: settings.plates(for: entry.unit)))
-                    .font(Theme.Fonts.secondary)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .frame(maxWidth: .infinity)
+                let plates = settings.plates(for: entry.unit)
+                VStack(spacing: Theme.Spacing.s1) {
+                    let load = PlateCalculator.load(target: entry.weight, using: plates)
+                    if !load.perSide.isEmpty {
+                        PlateDiagram(perSide: load.perSide, unit: entry.unit)
+                    }
+                    Text(WeightText.plateLine(target: entry.weight, plates: plates))
+                        .font(Theme.Fonts.secondary)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
             }
 
             Text("Reps").sectionLabel()
@@ -167,8 +194,9 @@ struct SetEditorSheet: View {
         .padding(.top, Theme.Spacing.s6)
         .padding(.bottom, Theme.Spacing.s4)
         .background(Theme.Colors.bgRaised)
+        .presentationCornerRadius(Theme.Radius.sheet)
         // Tall enough for title, units, both steppers, rest and Log set (QA 05).
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(680), .large])
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(760), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.Colors.bgRaised)
         .onAppear {
