@@ -339,10 +339,15 @@ struct FoodLogSheet: View {
                             .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
                             .padding(.top, Theme.Spacing.s1)
                         ForEach(draft.items) { item in
-                            itemRow(item)
-                            Divider().overlay(Theme.Colors.separator)
+                            // Own VStack per row so the about-line can't share a y-band
+                            // with the name or the pinned USDA line (QA R1).
+                            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                                itemRow(item)
+                                Divider().overlay(Theme.Colors.separator)
+                            }
                         }
-                        .padding(.top, Theme.Spacing.s2)
+                        .padding(.top, Theme.Spacing.s4)
+                        .padding(.bottom, Theme.Spacing.s3)
                         if let meal = savedMeal {
                             Button("Delete meal") {
                                 FoodLog.shared.delete(meal, context: context, toasts: toasts)
@@ -373,13 +378,15 @@ struct FoodLogSheet: View {
     }
 
     private func itemRow(_ item: ItemDraft) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .top, spacing: Theme.Spacing.s3) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text(item.name).font(.body).foregroundStyle(Theme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(item.matched || item.edited ? EstimateText.item(kcal: item.kcal, protein: item.protein) : "Not in the food table. Tap Edit to add numbers.")
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button("Edit") { beginEdit(item) }
                 .font(.body).foregroundStyle(Theme.Colors.textSecondary)
                 .frame(minWidth: Theme.Size.hit, minHeight: Theme.Size.hit)

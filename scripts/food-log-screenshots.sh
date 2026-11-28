@@ -31,6 +31,18 @@ boot() { # name runtime-id → UDID
   } >&2
   echo "$udid"
 }
+# Sample mid-canvas luminance. Light and dark captures of fl-08-parsed
+# previously came out as the same dark frame (QA re-check 90bc44f).
+appearance_of() { # png → light|dark
+  python3 -c "
+from PIL import Image
+im=Image.open('$1')
+w,h=im.size
+pts=[(w//2,h//3),(w//4,h//2),(3*w//4,h//2)]
+avg=sum(sum(im.getpixel((x,y))[:3]) for x,y in pts)/len(pts)
+print('light' if avg>400 else 'dark')
+"
+}
 shoot() { # udid frame appearance file
   xcrun simctl ui "$1" appearance "$3"
   # Appearance needs a beat before launch; fl-13 dark was a light-mode duplicate (QA S4).
@@ -40,12 +52,31 @@ shoot() { # udid frame appearance file
   # Settings scrolls to Food; saved toast animates in.
   if [[ "$2" == fl-14-settings || "$2" == fl-09-saved ]]; then sleep 4; else sleep 3; fi
   xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
+  local got
+  got=$(appearance_of "$OUT/$4.png")
+  if [[ "$got" != "$3" ]]; then
+    echo "retry $4: captured $got, wanted $3" | tee -a "$OUT/runtimes.txt" >&2
+    xcrun simctl ui "$1" appearance "$3"
+    sleep 2
+    xcrun simctl terminate "$1" "$BUNDLE" >/dev/null 2>&1 || true
+    xcrun simctl launch "$1" "$BUNDLE" -LiftFixture "$2" >/dev/null
+    if [[ "$2" == fl-14-settings || "$2" == fl-09-saved ]]; then sleep 4; else sleep 3; fi
+    xcrun simctl io "$1" screenshot "$OUT/$4.png" >/dev/null
+    got=$(appearance_of "$OUT/$4.png")
+    echo "retry $4 now $got" | tee -a "$OUT/runtimes.txt" >&2
+  fi
 }
 R26=$(runtime 26); R18=$(runtime 18)
 echo "iOS 26 runtime: ${R26:-none}; iOS 18 runtime: ${R18:-none}" | tee "$OUT/runtimes.txt"
 U26=$(boot lift-food-26 "$R26")
 trap 'xcrun simctl delete "$U26" >/dev/null 2>&1 || true; [ -n "${U18:-}" ] && xcrun simctl delete "$U18" >/dev/null 2>&1 || true' EXIT
-for f in "${FRAMES[@]}"; do shoot "$U26" "$f" light "$f-light"; shoot "$U26" "$f" dark "$f-dark"; done
+# All light, then all dark, so appearance does not flip mid-frame.
+xcrun simctl ui "$U26" appearance light
+sleep 2
+for f in "${FRAMES[@]}"; do shoot "$U26" "$f" light "$f-light"; done
+xcrun simctl ui "$U26" appearance dark
+sleep 2
+for f in "${FRAMES[@]}"; do shoot "$U26" "$f" dark "$f-dark"; done
 # The real gate: whatever this simulator's SpeechTranscriber reports.
 shoot "$U26" fl-00-real-gate light fl-00-real-gate-ios26-light
 xcrun simctl delete "$U26" >/dev/null 2>&1 || true

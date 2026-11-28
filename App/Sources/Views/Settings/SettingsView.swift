@@ -24,15 +24,15 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                     Toggle("Show the other unit too", isOn: $settings.showOtherUnit)
                 } header: { Text("Units").textCase(nil) } footer: {
-                    Text("Each set keeps the unit you logged it in, so switching never changes a record.")
+                    muted("Each set keeps the unit you logged it in, so switching never changes a record.")
                 }
 
                 Section {
                     NavigationLink { PlatesEditor(unit: .lb) } label: {
-                        LabeledContent("Pounds", value: plateSummary(settings.plateSetLb)).monospacedDigit()
+                        LabeledContent("Pounds") { muted(plateSummary(settings.plateSetLb)).monospacedDigit() }
                     }
                     NavigationLink { PlatesEditor(unit: .kg) } label: {
-                        LabeledContent("Kilograms", value: plateSummary(settings.plateSetKg)).monospacedDigit()
+                        LabeledContent("Kilograms") { muted(plateSummary(settings.plateSetKg)).monospacedDigit() }
                     }
                 } header: { Text("Bar and plates").textCase(nil) }
 
@@ -52,7 +52,7 @@ struct SettingsView: View {
                                                                set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil }))
                     if let goal = settings.proteinGoal {
                         Stepper(value: Binding(get: { goal }, set: { settings.proteinGoal = $0; lastGoal = $0 }), in: 20...400, step: 5) {
-                            LabeledContent("Goal", value: "\(goal) g").monospacedDigit()
+                            LabeledContent("Goal") { muted("\(goal) g").monospacedDigit() }
                         }
                         .frame(minHeight: Theme.Size.hit)
                     }
@@ -62,20 +62,20 @@ struct SettingsView: View {
                         Task { settings.mealsToHealth = await HealthService.shared.requestFoodAccess() }
                     }))
                 } header: { Text("Food").textCase(nil) } footer: {
-                    Text("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
+                    muted("Meal numbers are estimates. Protein and calories are saved to Apple Health only when this is on.")
                 }
                 .id("food")
 
                 Section {
-                    LabeledContent("Apple Health", value: healthText)
-                    LabeledContent("iCloud backup", value: icloudText).monospacedDigit()
+                    LabeledContent("Apple Health") { muted(healthText) }
+                    LabeledContent("iCloud backup") { muted(icloudText).monospacedDigit() }
                     Button("Export as CSV") { export() }
                 } header: { Text("Data").textCase(nil) }
 
                 Section {
-                    LabeledContent("Version", value: version).monospacedDigit()
+                    LabeledContent("Version") { muted(version).monospacedDigit() }
                 } header: { Text("About").textCase(nil) } footer: {
-                    Text("Food estimates: \(FoodTable.citation) Public domain (CC0).")
+                    muted("Food estimates: \(FoodTable.citation) Public domain (CC0).")
                 }
             }
             .tint(Theme.Colors.success)
@@ -103,7 +103,7 @@ struct SettingsView: View {
 
     private func restStepper(_ label: String, value: Binding<Int>) -> some View {
         Stepper(value: value, in: 15...600, step: 15) {
-            LabeledContent(label, value: RestCountdown.format(TimeInterval(value.wrappedValue))).monospacedDigit()
+            LabeledContent(label) { muted(RestCountdown.format(TimeInterval(value.wrappedValue))).monospacedDigit() }
         }
         .frame(minHeight: Theme.Size.hit)   // 44 pt rows around the 32 pt system stepper (NIT 23)
     }
@@ -124,6 +124,12 @@ struct SettingsView: View {
         if FileManager.default.ubiquityIdentityToken == nil { return "Off: workouts stay on this iPhone only" }
         guard let last = cloud.lastSync else { return "On" }
         return "Backed up \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    /// Form footers and LabeledContent values default to the system secondary
+    /// label (#868589 / #8A8A8E on light, ~3.3:1). textSecondary holds 4.5:1 (QA R2).
+    private func muted(_ s: String) -> Text {
+        Text(s).foregroundStyle(Theme.Colors.textSecondary)
     }
 
     private var version: String {
@@ -170,7 +176,7 @@ struct PlatesEditor: View {
         Form {
             Section {
                 Stepper(value: Binding(get: { set.bar }, set: { var s = set; s.bar = $0; settings.setPlates(s) }), in: 0...60, step: unit == .kg ? 2.5 : 5) {
-                    LabeledContent("Bar", value: "\(UnitMath.format(set.bar)) \(unit.symbol)").monospacedDigit()
+                    LabeledContent("Bar") { Text("\(UnitMath.format(set.bar)) \(unit.symbol)").foregroundStyle(Theme.Colors.textSecondary).monospacedDigit() }
                 }
                 .frame(minHeight: Theme.Size.hit)
             }
