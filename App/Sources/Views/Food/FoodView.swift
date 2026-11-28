@@ -27,7 +27,7 @@ struct FoodView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
                         Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
                             .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
                         ProteinBlock(total: total, kcal: kcal, meals: today.count)
@@ -39,8 +39,7 @@ struct FoodView: View {
                             VoiceHint()
                         }
                     }
-                    .padding(.top, Theme.Spacing.s1)
-                    .padding(.bottom, Theme.Spacing.s3)
+                    .padding(.bottom, Theme.Spacing.s1)
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Theme.Colors.bgCanvas)
@@ -57,21 +56,13 @@ struct FoodView: View {
                                     Button("Delete", role: .destructive) { food.delete(meal, context: context, toasts: toasts) }
                                 }
                         }
+                        if food.voiceAvailable { typeLink }
                     } header: {
                         Text("Meals today")
                             .font(Theme.Fonts.label).foregroundStyle(Theme.Colors.textPrimary).textCase(nil)
                     }
-                }
-                if food.voiceAvailable {
-                    Section {
-                        // Small text link, away from the mic (AC 125).
-                        Button { sheet = .type } label: {
-                            Label("Type a meal", systemImage: "plus")
-                        }
-                        .buttonStyle(TextActionStyle(secondary: true))
-                    }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Theme.Colors.bgCanvas)
+                } else if food.voiceAvailable {
+                    Section { typeLink }
                 }
             }
             .listStyle(.plain)
@@ -101,6 +92,14 @@ struct FoodView: View {
         #endif
     }
 
+    /// Small text link under the meals, away from the mic (AC 125).
+    private var typeLink: some View {
+        Button { sheet = .type } label: { Label("Type a meal", systemImage: "plus") }
+            .buttonStyle(TextActionStyle(secondary: true))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Theme.Colors.bgCanvas)
+    }
+
     #if DEBUG
     private func applyFixture() {
         guard FoodFixtures.frame != nil else { return }
@@ -121,14 +120,14 @@ struct ProteinBlock: View {
     let meals: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
             Text("Protein today").sectionLabel()
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
                 if meals > 0 {
                     Text("about").font(.title3).foregroundStyle(Theme.Colors.textSecondary)
                 }
                 Text("\(meals > 0 ? total.rounded : 0)")
-                    .font(Theme.Fonts.numeralHero(56))
+                    .font(Theme.Fonts.numeralHero(52))
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .contentTransition(.numericText())
                 Text(total.goal.map { "of \($0) g" } ?? "g")
@@ -182,7 +181,7 @@ private struct MealRow: View {
                     .font(.subheadline.monospacedDigit())
             }
         }
-        .frame(minHeight: Theme.Size.groupedRow + Theme.Spacing.s2)
+        .frame(minHeight: Theme.Size.groupedRow)
         .contentShape(Rectangle())
     }
 
