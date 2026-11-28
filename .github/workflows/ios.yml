@@ -146,6 +146,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios18 18
+      - name: Clip credit and Acknowledgements screenshots
+        if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 15
+        run: scripts/credit-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/credit
       - name: Screen recordings
         if: ${{ !cancelled() && inputs.recordings && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/recordings.sh screenshots-review/recordings review-logs/recordings.log
