@@ -163,7 +163,7 @@ final class EstimatorTests: XCTestCase {
         let r = e.estimate("a shake")
         guard let q = r.followUps.first(where: { $0.kind == .portion }) else { return XCTFail() }
         XCTAssertEqual(e.apply(q.options[1], to: q, in: r).items[0].grams, 62, accuracy: 0.01)
-        XCTAssertEqual(e.apply(q.notSure, to: q, in: r).items[0].grams, 46.5, accuracy: 0.01)
+        XCTAssertEqual(e.apply(q.notSure, to: q, in: r).items[0].grams, 31, accuracy: 0.01)   // USDA "Quantity not specified"
     }
 
     func testUnmatchedItemIsKeptWithoutNumbers() {
@@ -198,6 +198,7 @@ final class TextAndTotalsTests: XCTestCase {
         XCTAssertNil(d.progress)
         let g = DailyProtein.total(meals, on: now, calendar: cal, goal: 150)
         XCTAssertEqual(g.line, "Protein 52 of 150 g")
+        XCTAssertEqual(g.goalValue, "52 of 150 g")
         XCTAssertEqual(g.progress!, 52.2 / 150, accuracy: 0.001)
         XCTAssertNil(DailyProtein(grams: 10, goal: 0).goal)
         XCTAssertEqual(DailyProtein(grams: 400, goal: 150).progress, 1)

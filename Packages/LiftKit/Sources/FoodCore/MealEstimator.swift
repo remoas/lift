@@ -34,7 +34,8 @@ public struct FollowUp: Hashable, Sendable, Identifiable {
     public let kind: Kind
     public let title: String
     public let options: [Option]
-    /// What "Not sure" means: the middle option for sizes, the USDA "NS" food for oil.
+    /// What "Not sure" means (AC 138): USDA's default household portion for the
+    /// food ("Quantity not specified"), or the USDA "NS as to fat" food for oil.
     public let notSure: Option
     /// kcal at stake between the options; questions are asked biggest first.
     public let impact: Double
@@ -103,7 +104,7 @@ public struct MealEstimator: Sendable {
         if sizes.count == 3 {
             let opts = sizes.map { FollowUp.Option(label: $0.0.capitalized, grams: $0.1, fdcId: nil) }
             return FollowUp(itemID: item.id, kind: .portion, title: title, options: opts,
-                            notSure: .init(label: "Not sure", grams: sizes[1].1, fdcId: nil),
+                            notSure: .init(label: "Not sure", grams: food.defaultPortion?.grams ?? sizes[1].1, fdcId: nil),
                             impact: food.kcal(grams: sizes[2].1 - sizes[0].1))
         }
         guard let c = Portions.questionPortion(food, words: Text.tokens(item.spoken.foodWords), typical: item.grams) else { return nil }
@@ -112,7 +113,7 @@ public struct MealEstimator: Sendable {
         let opts = [FollowUp.Option(label: "1 \(word)", grams: one, fdcId: nil),
                     FollowUp.Option(label: "2 \(Portions.plural(word))", grams: one * 2, fdcId: nil)]
         return FollowUp(itemID: item.id, kind: .portion, title: title, options: opts,
-                        notSure: .init(label: "Not sure", grams: one * 1.5, fdcId: nil), impact: food.kcal(grams: one))
+                        notSure: .init(label: "Not sure", grams: food.defaultPortion?.grams ?? item.grams, fdcId: nil), impact: food.kcal(grams: one))
     }
 
     /// Applies an answer. "Not sure" is passed as `question.notSure`.

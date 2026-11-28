@@ -42,6 +42,9 @@ public struct DailyProtein: Hashable, Sendable {
         return "\(rounded) g protein today"
     }
 
+    /// With a goal, the frame splits the line: a "Protein" label over "{n} of {goal} g".
+    public var goalValue: String? { goal.map { "\(rounded) of \($0) g" } }
+
     /// 0...1 progress for the goal line; nil without a goal.
     public var progress: Double? { goal.map { min(1, max(0, grams / Double($0))) } }
 }
