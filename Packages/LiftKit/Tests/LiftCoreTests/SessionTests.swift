@@ -129,9 +129,9 @@ final class PresentationTests: XCTestCase {
     }
 
     func testPlateLine() {
-        XCTAssertEqual(WeightText.plateLine(target: 190, plates: .standardLb), "45 bar, then 45 + 25 + 2.5 a side")
-        XCTAssertEqual(WeightText.plateLine(target: 187, plates: .standardLb), "Closest you can load: 185")
-        XCTAssertEqual(WeightText.plateLine(target: 45, plates: .standardLb), "Just the bar (45)")
+        XCTAssertEqual(WeightText.plateLine(target: 190, plates: .standardLb), "45 lb bar · 45 + 25 + 2.5 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 187, plates: .standardLb), "Closest: 185 lb")
+        XCTAssertEqual(WeightText.plateLine(target: 45, plates: .standardLb), "Just the bar (45 lb)")
     }
 
     func testRestCountdown() {

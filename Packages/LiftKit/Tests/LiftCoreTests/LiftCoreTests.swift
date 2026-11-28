@@ -152,6 +152,38 @@ final class PlateTests: XCTestCase {
         let home = PlateSet(unit: .kg, bar: 15, plates: [10, 5])
         XCTAssertEqual(PlateCalculator.load(target: 45, using: home).perSide, [10, 5])
     }
+
+    /// Redesign v2: greedy stopped at 25 + nothing; 10 + 10 + 10 is exact.
+    func testCustomSetIsExactWhenGreedyIsNot() {
+        let set = PlateSet(unit: .lb, bar: 45, plates: [45, 25, 10])
+        let l = PlateCalculator.load(target: 105, using: set)
+        XCTAssertTrue(l.isExact)
+        XCTAssertEqual(l.perSide, [10, 10, 10])
+        XCTAssertEqual(WeightText.plateLine(target: 105, plates: set), "45 lb bar · 10 + 10 + 10 a side")
+    }
+
+    func testFewestPlatesAndHeaviestFirst() {
+        let set = PlateSet(unit: .kg, bar: 20, plates: [20, 15, 10])
+        // 25 a side: 15 + 10 (greedy 20 then stuck at 5).
+        XCTAssertEqual(PlateCalculator.load(target: 70, using: set).perSide, [15, 10])
+    }
+
+    func testClosestNeverAboveTargetAndNeverBelowGreedy() {
+        let set = PlateSet(unit: .lb, bar: 45, plates: [45, 25, 10])
+        // 52 a side can't be made; the heaviest load under it is 50 (25 + 25 or 10 × 5) → 145.
+        let l = PlateCalculator.load(target: 149, using: set)
+        XCTAssertFalse(l.isExact)
+        XCTAssertEqual(l.loaded, 145)
+        XCTAssertEqual(l.perSide, [25, 25])
+        XCTAssertEqual(WeightText.plateLine(target: 149, plates: set), "Closest: 145 lb")
+    }
+
+    func testHeavyLoadsAndKgCopy() {
+        XCTAssertEqual(PlateCalculator.load(target: 585, using: .standardLb).perSide, Array(repeating: 45, count: 6))
+        XCTAssertEqual(PlateCalculator.load(target: 675, using: .standardLb).perSide.count, 7)
+        XCTAssertEqual(WeightText.plateLine(target: 102.5, plates: .standardKg), "20 kg bar · 25 + 15 + 1.25 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 20, plates: .standardKg), "Just the bar (20 kg)")
+    }
 }
 
 final class CSVTests: XCTestCase {
@@ -300,5 +332,16 @@ final class LibraryTests: XCTestCase {
         let lib = try ExerciseLibrary.decode(Data(json.utf8))
         XCTAssertEqual(lib.version, 7)
         XCTAssertNil(lib.exercises[0].restSeconds)
+    }
+}
+
+final class LicensedMediaTests: XCTestCase {
+    /// Redesign v2: generated clips never become thumbnails or heroes.
+    func testOnlyCC0ClipsAndStillsAreImagery() {
+        XCTAssertTrue(ExerciseMedia(key: "still:dips")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "hold:plank")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)      // workout-free-videos, CC0
+        XCTAssertFalse(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)     // generated
+        XCTAssertEqual(LicensedMedia.videos.count, 57)
     }
 }

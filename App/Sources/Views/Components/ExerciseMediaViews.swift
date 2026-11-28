@@ -50,23 +50,29 @@ struct ExerciseThumb: View {
 
     @State private var image: UIImage?
 
-    private var media: ExerciseMedia? { mediaRef.flatMap(ExerciseMedia.init(key:)) }
+    /// Redesign v2: only licensed imagery (CC0 stills and CC0 clips) becomes a
+    /// thumbnail; a generated clip shows the region tile instead.
+    private var media: ExerciseMedia? {
+        mediaRef.flatMap(ExerciseMedia.init(key:)).flatMap { $0.isLicensedImagery ? $0 : nil }
+    }
+    private var radius: CGFloat { Theme.Radius.thumb(side) }
 
     var body: some View {
         ZStack {
-            // Neutral placeholder: Ember is only for the one primary and the bar (qa-search Should 3).
-            RoundedRectangle.smooth(Theme.Radius.control).fill(Theme.Colors.bgSunken)
+            // Neutral placeholder: Ember is only for the current set (redesign v2).
+            RoundedRectangle.smooth(radius).fill(Theme.Colors.bgSunken)
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
                     .transition(.opacity)
             } else {
-                Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.system(size: side * 0.45, weight: .medium))
+                // Region symbol tile: the exercise's first primary muscle's body region.
+                Image(systemName: Theme.Symbols.region(primary.first?.region))
+                    .font(.system(size: side * 0.42, weight: .medium))
                     .foregroundStyle(Theme.Colors.textSecondary)
             }
         }
         .frame(width: side, height: side)
-        .clipShape(.continuous(Theme.Radius.control))
+        .clipShape(.continuous(radius))
         .accessibilityHidden(true)
         .task(id: mediaRef) {
             guard let media else { image = nil; return }

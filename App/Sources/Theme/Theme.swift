@@ -7,6 +7,10 @@ enum Theme {
         static let bgCanvas = Color("bgCanvas")
         static let bgSunken = Color("bgSunken")
         static let bgRaised = Color("bgRaised")
+        /// Card inside a card, or a card on a raised sheet (redesign v2).
+        static let bgRaised2 = Color("bgRaised2")
+        /// Outer hairline on raised cards; carries cards in light mode (white on #F7F5F2 is 1.09:1).
+        static let cardStroke = Color("cardStroke")
         static let separator = Color("separator")
         static let textPrimary = Color("textPrimary")
         static let textSecondary = Color("textSecondary")
@@ -15,26 +19,38 @@ enum Theme {
         static let accentPressed = Color("accentPressed")
         static let onAccent = Color("onAccent")
         static let accentSoft = Color("accentSoft")
+        /// Ember for text on bgSunken / accentSoft: 5.0:1 light (Ember itself is 4.36:1 on the new sunken).
+        static let accentText = Color("accentText")
+        /// Rest ring stroke. Neutral while orange is kept to the current set (Ben's default,
+        /// 28 Nov 2026); point at `accent` to flip it.
+        static let restRing = textPrimary
+        /// History heat map, light to strong (used from phase 4).
+        static let heat1 = Color("heat1")
+        static let heat2 = Color("heat2")
+        static let heat3 = Color("heat3")
         static let controlStroke = Color("controlStroke")
         static let success = Color("success")
         static let danger = Color("danger")
         static let scrim = Color("scrim")
     }
 
-    /// SF Pro text styles only; every numeral is monospaced-digit.
+    /// SF Pro text styles only; every numeral is monospaced-digit. Redesign v2:
+    /// the numbers you lift and wait on use SF Pro Rounded; words stay SF Pro.
     enum Fonts {
         static let display = Font.largeTitle.weight(.bold)
-        static let timer = Font.largeTitle.weight(.bold).monospacedDigit()
+        static let timer = Font.system(.largeTitle, design: .rounded).weight(.bold).monospacedDigit()
         static let title = Font.title2.weight(.bold)
         static let exercise = Font.title3.weight(.semibold)
-        static let setValue = Font.title3.weight(.semibold).monospacedDigit()
+        static let setValue = Font.system(.title2, design: .rounded).weight(.bold).monospacedDigit()
+        /// Rest dock time (28 pt at Large, scales).
+        static let dockTime = Font.system(.title, design: .rounded).weight(.bold).monospacedDigit()
         static let body = Font.body
         static let bodyNumber = Font.body.monospacedDigit()
         static let bodyEmphasis = Font.body.weight(.semibold).monospacedDigit()
         static let secondary = Font.subheadline.monospacedDigit()
         static let caption = Font.footnote.monospacedDigit()
         static let label = Font.subheadline.weight(.semibold)
-        static func numeralHero(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).monospacedDigit() }
+        static func numeralHero(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .rounded).monospacedDigit() }
     }
 
     /// Placeholder glyphs for exercises without cleared media (one per body region).
@@ -67,10 +83,21 @@ enum Theme {
 
     enum Radius {
         static let control: CGFloat = 10
-        static let chip: CGFloat = 12
-        static let button: CGFloat = 14
+        static let chip: CGFloat = 14
+        static let button: CGFloat = 16
         static let banner: CGFloat = 18
         static let media: CGFloat = 16
+        static let card: CGFloat = 20
+        static let sheet: CGFloat = 28
+        /// Thumbnail corner for its side: 52→14, 44→12, 40→11, 32→9.
+        static func thumb(_ side: CGFloat) -> CGFloat {
+            switch side {
+            case 50...: return 14
+            case 42..<50: return 12
+            case 36..<42: return 11
+            default: return 9
+            }
+        }
     }
 
     enum Size {
@@ -78,6 +105,10 @@ enum Theme {
         static let setRow: CGFloat = 56
         static let groupedRow: CGFloat = 48
         static let thumb: CGFloat = 44
+        /// Workout card header and Finish rows (redesign v2).
+        static let thumbLarge: CGFloat = 52
+        static let thumbSmall: CGFloat = 40
+        static let cardStroke: CGFloat = 0.5
         /// Exercise media header (§3.8): 3:2, never taller than 4:3.
         static let mediaAspect: CGFloat = 3.0 / 2.0
         static let mediaMinAspect: CGFloat = 4.0 / 3.0
@@ -148,20 +179,21 @@ struct TextActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body)
-            .foregroundStyle(secondary ? Theme.Colors.textSecondary : Theme.Colors.accent)
+            .foregroundStyle(secondary ? Theme.Colors.textSecondary : Theme.Colors.accentText)
             .frame(minHeight: Theme.Size.hit)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
-/// Rest chips: +30s · Skip.
+/// Rest chips: +30s · Skip. Neutral in redesign v2 (orange is the current set's);
+/// `accent` keeps Ember text for callers that still need it, in the darker text tone.
 struct ChipStyle: ButtonStyle {
     var accent = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.medium).monospacedDigit())
-            .foregroundStyle(accent ? Theme.Colors.accent : Theme.Colors.textPrimary)
+            .foregroundStyle(accent ? Theme.Colors.accentText : Theme.Colors.textPrimary)
             .frame(minWidth: Theme.Size.chipWidth, minHeight: Theme.Size.hit)
             .padding(.horizontal, Theme.Spacing.s2)
             .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.chip))
@@ -172,6 +204,12 @@ struct ChipStyle: ButtonStyle {
 extension View {
     /// Screen margins from DESIGN.md.
     func screenMargins() -> some View { padding(.horizontal, Theme.Spacing.s5) }
+
+    /// Redesign v2 card: bgRaised, radius 20, continuous, hairline outer edge, no shadow.
+    func cardSurface(_ radius: CGFloat = Theme.Radius.card, fill: Color = Theme.Colors.bgRaised) -> some View {
+        background(fill, in: .continuous(radius))
+            .overlay(RoundedRectangle.smooth(radius).strokeBorder(Theme.Colors.cardStroke, lineWidth: Theme.Size.cardStroke))
+    }
 
     /// Sentence-case section label ("Today's lifts").
     func sectionLabel() -> some View {

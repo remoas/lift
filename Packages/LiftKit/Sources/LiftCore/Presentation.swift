@@ -66,12 +66,14 @@ public enum WeightText {
         return "\(UnitMath.format(v.rounded())) \(unit.symbol)"
     }
 
-    /// "45 bar, then 45 + 25 + 2.5 a side" or "Closest you can load: 187.5".
+    /// "45 lb bar · 45 + 25 + 2.5 a side", "Just the bar (45 lb)" or "Closest: 185 lb"
+    /// (redesign v2, AC 146).
     public static func plateLine(target: Double, plates: PlateSet) -> String {
         let load = PlateCalculator.load(target: target, using: plates)
-        if !load.isExact { return "Closest you can load: \(UnitMath.format(load.loaded))" }
-        if load.perSide.isEmpty { return "Just the bar (\(UnitMath.format(plates.bar)))" }
-        return "\(UnitMath.format(plates.bar)) bar, then \(load.perSide.map(UnitMath.format).joined(separator: " + ")) a side"
+        let u = plates.unit.symbol
+        if !load.isExact { return "Closest: \(UnitMath.format(load.loaded)) \(u)" }
+        if load.perSide.isEmpty { return "Just the bar (\(UnitMath.format(plates.bar)) \(u))" }
+        return "\(UnitMath.format(plates.bar)) \(u) bar · \(load.perSide.map(UnitMath.format).joined(separator: " + ")) a side"
     }
 }
 
