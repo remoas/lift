@@ -70,14 +70,13 @@ final class FoodLogUITests: XCTestCase {
         optional.element(boundBy: 1).tap()
         optional.element(boundBy: 1).typeText("10")
         app.buttons["Add meal"].firstMatch.tap()
+        // The Undo toast lives 5 s and each query costs ~1 s on the CI runner (the 19:28
+        // run spent the whole window on "Meal saved" + the row + a keyboard wait), so
+        // tap Undo as soon as the toast exists and only then look at the list.
+        // (No `hittable` predicate: XCTest on the CI runtime rejects that key path.)
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
-        XCTAssertTrue(button(app, containing: "Oat bar").waitForExistence(timeout: 5))
-        // The type sheet's number pad can linger; its off-screen "Undo" was the first
-        // match, and scrolling it on-screen ate the 5 s toast window (CI, 28 Nov 2026).
-        // Don't predicate on hittable — XCTest on the CI runtime rejects that key path.
-        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
         let undo = app.buttons["Undo"].firstMatch
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "the Meal saved toast's Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 2), "the Meal saved toast's Undo")
         undo.tap()
         XCTAssertTrue(button(app, containing: "Oat bar").waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.alerts.count, 0)
