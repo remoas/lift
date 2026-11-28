@@ -72,7 +72,12 @@ final class FoodLogUITests: XCTestCase {
         app.buttons["Add meal"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Meal saved"].waitForExistence(timeout: 5))
         XCTAssertTrue(button(app, containing: "Oat bar").waitForExistence(timeout: 5))
-        app.buttons["Undo"].firstMatch.tap()
+        // The type sheet's number pad can linger; its off-screen "Undo" was the first
+        // match, and scrolling it on-screen ate the 5 s toast window (CI, 28 Nov 2026).
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 3)
+        let undo = app.buttons.matching(NSPredicate(format: "label == %@ AND hittable == 1", "Undo")).firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "the Meal saved toast's Undo")
+        undo.tap()
         XCTAssertTrue(button(app, containing: "Oat bar").waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.alerts.count, 0)
     }

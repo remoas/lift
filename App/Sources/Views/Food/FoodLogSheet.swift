@@ -574,6 +574,9 @@ struct FoodLogSheet: View {
         guard !name.isEmpty else { return }
         let item = ItemDraft(name: name, kcal: number(typedKcal) ?? 0, protein: number(typedProtein) ?? 0, edited: true)
         let d = MealDraft(title: name, source: "typed", transcript: draft?.transcript ?? "", items: [item])
+        // Resign first so the number pad is gone before the toast appears; otherwise
+        // a UI test can match the keyboard's off-screen "Undo" instead of the toast's.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         FoodLog.shared.save(d, context: context, settings: settings, toasts: toasts)
         dismiss()
     }

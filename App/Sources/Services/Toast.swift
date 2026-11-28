@@ -86,6 +86,8 @@ struct ToastOverlay: View {
                             .brightness(colorScheme == .dark ? -0.1 : 0.15)
                             .frame(minWidth: Theme.Size.hit, minHeight: Theme.Size.hit)
                             .padding(.horizontal, Theme.Spacing.s1)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(toast.actionLabel)
                     }
                 }
                 // Spec §3.4: textPrimary fill, radius 14, 52 pt tall.
