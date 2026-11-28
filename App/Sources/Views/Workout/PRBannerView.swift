@@ -17,6 +17,8 @@ struct PRBannerView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 52
+    private var heroSize: CGFloat { min(heroScaled, 72) }
 
     private var morphing: Bool { setID != nil && !reduceMotion }
     private var atRow: Bool { morphing && !landed }
@@ -30,13 +32,17 @@ struct PRBannerView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.Colors.onAccent)
                     .opacity(copyHidden ? 0 : 1)
-                HStack(spacing: 0) {
-                    Text("\(content.exercise), ").opacity(copyHidden ? 0 : 1)
-                    headline
-                }
-                .font(Theme.Fonts.title.monospacedDigit())
-                .foregroundStyle(Theme.Colors.onAccent)
-                .padding(.bottom, Theme.Spacing.s2)
+                // AC 148: the exercise, then the value at 52 pt with the onAccent bar.
+                Text(content.exercise)
+                    .font(.headline)
+                    .foregroundStyle(Theme.Colors.onAccent)
+                    .opacity(copyHidden ? 0 : 1)
+                headline
+                    .font(Theme.Fonts.numeralHero(heroSize))
+                    .foregroundStyle(Theme.Colors.onAccent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.bottom, Theme.Spacing.s2 + Theme.Size.bar)
                 Text(content.why)
                     .font(Theme.Fonts.secondary)
                     .foregroundStyle(Theme.Colors.onAccent.opacity(0.88))

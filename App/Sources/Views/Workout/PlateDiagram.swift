@@ -2,25 +2,17 @@ import SwiftUI
 import LiftCore
 
 /// Redesign v2 plate diagram under the set editor's weight: both sides of the
-/// bar, mirrored, heaviest plates innermost. More than six plates a side wraps
-/// to a second row so the diagram never shrinks past legibility. Neutral ink;
+/// bar, mirrored, heaviest plates innermost, at most 6 a side (AC 146; the caller
+/// shows the grouped caption alone past that). Neutral ink;
 /// the caption under it (WeightText.plateLine) carries the words and VoiceOver.
 struct PlateDiagram: View {
     let perSide: [Double]
     let unit: WeightUnit
     static let perRow = 6
 
-    private var rows: [[Double]] {
-        stride(from: 0, to: perSide.count, by: Self.perRow).map { Array(perSide[$0..<min($0 + Self.perRow, perSide.count)]) }
-    }
-
     var body: some View {
-        VStack(spacing: Theme.Spacing.s2) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, plates in
-                row(plates)
-            }
-        }
-        .accessibilityHidden(true)
+        row(Array(perSide.prefix(Self.perRow)))
+            .accessibilityHidden(true)
     }
 
     private func row(_ plates: [Double]) -> some View {

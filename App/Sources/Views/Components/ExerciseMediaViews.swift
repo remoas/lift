@@ -22,9 +22,15 @@ enum MediaStore {
         if let hit = cache.object(forKey: key) { return hit }
         let scale = await MainActor.run { UIScreen.main.scale }
         let size = CGSize(width: side * scale, height: side * scale)
+        // 4:3 sources keep their aspect; the tile centre-crops to square.
+        let size43 = CGSize(width: side * scale * 4 / 3, height: side * scale)
         let image: UIImage?
         if let still = media.thumbnail, let url = url(still) {
-            image = await UIImage(contentsOfFile: url.path)?.byPreparingThumbnail(ofSize: size)
+            image = await UIImage(contentsOfFile: url.path)?.byPreparingThumbnail(ofSize: size43)
+        } else if case .video(let file) = media,
+                  let frame = url("frames43/\(((file as NSString).lastPathComponent as NSString).deletingPathExtension)-thumb.jpg") {
+            // Spec v2 §2.1: re-extracted 4:3 frame at @3x (tools/licensed_media.py).
+            image = await UIImage(contentsOfFile: frame.path)?.byPreparingThumbnail(ofSize: size43)
         } else if case .video(let file) = media, let poster = posterURL(file, kind: "thumb") {
             // Bundled poster (frame at 1 s). The simulator's video decoder can return
             // a solid green frame from AVAssetImageGenerator, so never rely on it here.
@@ -49,6 +55,7 @@ struct ExerciseThumb: View {
     var side: CGFloat = Theme.Size.thumb
 
     @State private var image: UIImage?
+    @State private var failed = false
 
     /// Redesign v2: only licensed imagery (CC0 stills and CC0 clips) becomes a
     /// thumbnail; a generated clip shows the region tile instead.
@@ -59,16 +66,19 @@ struct ExerciseThumb: View {
 
     var body: some View {
         ZStack {
-            // Neutral placeholder: Ember is only for the current set (redesign v2).
-            RoundedRectangle.smooth(radius).fill(Theme.Colors.bgSunken)
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
                     .transition(.opacity)
+            } else if media != nil, !failed {
+                // Skeleton while the licensed frame decodes (no glyph flash).
+                RoundedRectangle.smooth(radius).fill(Theme.Colors.bgSunken)
             } else {
-                // Region symbol tile: the exercise's first primary muscle's body region.
+                // Spec v2 AC 140: no-media symbol tile on accentSoft, textPrimary ink,
+                // same size and radius as a photo; the symbol is the muscle region's.
+                RoundedRectangle.smooth(radius).fill(Theme.Colors.accentSoft)
                 Image(systemName: Theme.Symbols.region(primary.first?.region))
                     .font(.system(size: side * 0.42, weight: .medium))
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .foregroundStyle(Theme.Colors.textPrimary)
             }
         }
         .frame(width: side, height: side)
@@ -77,6 +87,7 @@ struct ExerciseThumb: View {
         .task(id: mediaRef) {
             guard let media else { image = nil; return }
             image = await MediaStore.thumbnail(for: media, side: side)
+            failed = image == nil
         }
     }
 }

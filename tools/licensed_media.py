@@ -42,4 +42,12 @@ extension ExerciseMedia {{
 }}
 '''
 open(os.path.join(root, "Packages/LiftKit/Sources/LiftCore/LicensedMedia.swift"), "w").write(out)
+# Spec v2 §2.1: 4:3 frames re-extracted from the 1280x720 source (centre 960x720),
+# 208x156 so a 52 pt square centre-crop is @3x. Same 1 s frame as the old poster.
+import subprocess
+d = os.path.join(root, "App/Resources/ExerciseMedia/frames43"); os.makedirs(d, exist_ok=True)
+for v in sorted(cc0):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-i", os.path.join(root, f"App/Resources/ExerciseMedia/video/{v}.mp4"),
+                    "-frames:v", "1", "-vf", "crop=ih*4/3:ih,scale=208:156:flags=lanczos", "-q:v", "3",
+                    os.path.join(d, f"{v}-thumb.jpg")], check=True)
 print(len(cc0), "licensed clips;", len(generated), "generated left out")

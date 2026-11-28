@@ -62,6 +62,26 @@ struct FinishView: View {
                         .frame(minHeight: Theme.Size.hit)
                 }
 
+                let bests = beaten.filter(\.isAllTimeBest)
+                if !bests.isEmpty {
+                    // AC 150: new bests on accentSoft with accentText, never a second Ember fill.
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                        Label(bests.count == 1 ? "1 new best" : "\(bests.count) new bests", systemImage: "trophy.fill")
+                            .font(.headline)
+                            .foregroundStyle(Theme.Colors.accentText)
+                        ForEach(bests) { b in
+                            Text("\(b.exercise.name), \(b.best)")
+                                .font(.body.monospacedDigit())
+                                .foregroundStyle(Theme.Colors.textPrimary)
+                        }
+                    }
+                    .padding(Theme.Spacing.s4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.Colors.accentSoft, in: .continuous(Theme.Radius.card))
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, Theme.Spacing.s3)
+                }
+
                 if !beaten.isEmpty {
                     section("Targets beaten") {
                         // Redesign v2: one orange on Finish (Done), so no bar here.
@@ -196,6 +216,14 @@ struct FinishView: View {
             VStack(alignment: .leading, spacing: 2) {
                 title().foregroundStyle(Theme.Colors.textPrimary)
                 Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+            }
+            if exercise != nil {
+                Spacer(minLength: 0)
+                // AC 150: Targets with thumbnail, result and tick.
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .accessibilityLabel("Target beaten")
             }
         }
         .padding(.vertical, Theme.Spacing.s3)

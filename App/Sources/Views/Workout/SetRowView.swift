@@ -9,6 +9,9 @@ struct SetRowView: View {
     var onTick: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// AC 141: set values 24 pt SF Pro Rounded at Large, scaled, capped.
+    @ScaledMetric(relativeTo: .title2) private var valueSize: CGFloat = 24
+    private var valueFont: Font { .system(size: min(valueSize, 44), weight: .bold, design: .rounded).monospacedDigit() }
 
     var body: some View {
         Group {
@@ -67,23 +70,21 @@ struct SetRowView: View {
                     if model.weightText == nil {
                         Text("Add weight").font(.body.weight(.semibold))
                             .foregroundStyle(model.state == .current ? Theme.Colors.accentText : Theme.Colors.textSecondary)
-                        Text("× \(model.reps)").font(Theme.Fonts.setValue)
+                        Text("× \(model.reps)").font(valueFont)
                     } else if model.loadKind != .loaded {
                         // "Bodyweight × 12" or "BW + 25 lb × 8", never "0 lb × 12".
                         Text(LoadText.pair(weight: model.weight, unit: model.unit, reps: model.reps, kind: model.loadKind))
-                            .font(Theme.Fonts.setValue)
+                            .font(valueFont)
                     } else if let w = model.weightText {
-                        Text(w).font(Theme.Fonts.setValue)
+                        Text(w).font(valueFont)
                         Text(model.unit.symbol).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
-                        Text("× \(model.reps)").font(Theme.Fonts.setValue)
+                        Text("× \(model.reps)").font(valueFont)
                     }
                     if model.state == .best {
-                        // Neutral tag (redesign v2): orange stays on the current set.
+                        // AC 144: accentText text, no fill.
                         Text("Best")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.Colors.textPrimary)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Theme.Colors.bgSunken, in: .continuous(6))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.accentText)
                             .padding(.leading, Theme.Spacing.s1)
                     }
                 }

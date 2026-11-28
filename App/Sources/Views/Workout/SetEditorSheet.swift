@@ -96,11 +96,17 @@ struct SetEditorSheet: View {
                 if isBodyweightLike, entry.weight > 0 {
                     // "Logged as" tile (redesign v2): what the row will say, with a way back to bodyweight.
                     HStack(spacing: Theme.Spacing.s3) {
+                        if let exercise {
+                            ExerciseThumb(mediaRef: exercise.mediaRef, primary: exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Logged as").font(Theme.Fonts.caption).foregroundStyle(Theme.Colors.textSecondary)
+                            // AC 147: the bar under the value.
                             Text(LoadText.pair(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
                                 .font(.body.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(Theme.Colors.textPrimary)
+                                .theBar()
+                                .padding(.bottom, Theme.Size.bar + 3)
                         }
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 0)
@@ -137,7 +143,8 @@ struct SetEditorSheet: View {
                 let plates = settings.plates(for: entry.unit)
                 VStack(spacing: Theme.Spacing.s1) {
                     let load = PlateCalculator.load(target: entry.weight, using: plates)
-                    if !load.perSide.isEmpty {
+                    // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
+                    if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
                         PlateDiagram(perSide: load.perSide, unit: entry.unit)
                     }
                     Text(WeightText.plateLine(target: entry.weight, plates: plates))

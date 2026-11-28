@@ -182,7 +182,11 @@ final class PlateTests: XCTestCase {
         XCTAssertEqual(PlateCalculator.load(target: 585, using: .standardLb).perSide, Array(repeating: 45, count: 6))
         XCTAssertEqual(PlateCalculator.load(target: 675, using: .standardLb).perSide.count, 7)
         XCTAssertEqual(WeightText.plateLine(target: 102.5, plates: .standardKg), "20 kg bar · 25 + 15 + 1.25 a side")
-        XCTAssertEqual(WeightText.plateLine(target: 20, plates: .standardKg), "Just the bar (20 kg)")
+        XCTAssertEqual(WeightText.plateLine(target: 20, plates: .standardKg), "Just the bar")
+        // Past 6 a side the caption groups (AC 146).
+        XCTAssertEqual(WeightText.plateLine(target: 675, plates: .standardLb), "45 lb bar · 45 × 7 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 605, plates: .standardLb), "45 lb bar · 45 × 6 + 10 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 585, plates: .standardLb), "45 lb bar · 45 + 45 + 45 + 45 + 45 + 45 a side")
     }
 }
 

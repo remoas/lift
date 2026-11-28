@@ -19,11 +19,11 @@ enum Theme {
         static let accentPressed = Color("accentPressed")
         static let onAccent = Color("onAccent")
         static let accentSoft = Color("accentSoft")
-        /// Ember for text on bgSunken / accentSoft: 5.0:1 light (Ember itself is 4.36:1 on the new sunken).
+        /// All orange text and glyphs (spec v2 §2): #AD3A0B / #FF8A3D, 5.21:1 on light bgSunken.
+        /// `accent` is for fills only.
         static let accentText = Color("accentText")
-        /// Rest ring stroke. Neutral while orange is kept to the current set (Ben's default,
-        /// 28 Nov 2026); point at `accent` to flip it.
-        static let restRing = textPrimary
+        /// Rest ring stroke: Ember as a progress stroke, never a fill (spec v2 decision 1).
+        static let restRing = accent
         /// History heat map, light to strong (used from phase 4).
         static let heat1 = Color("heat1")
         static let heat2 = Color("heat2")
@@ -189,6 +189,35 @@ struct TextActionStyle: ButtonStyle {
     }
 }
 
+struct CardSurface: ViewModifier {
+    let radius: CGFloat
+    let fill: Color
+    var float = false
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle.smooth(radius)
+        let warmBlack = Color(red: 0.08, green: 0.06, blue: 0.04)
+        content
+            .background {
+                if scheme == .dark {
+                    shape.fill(fill)
+                        .overlay(alignment: .top) {
+                            // 0.5 pt top highlight, white 6%.
+                            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.06), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.12)), lineWidth: 0.5)
+                        }
+                        .shadow(color: .black.opacity(float ? 0.7 : 0), radius: float ? 22 : 0, y: float ? 20 : 0)
+                } else if float {
+                    shape.fill(fill).shadow(color: warmBlack.opacity(0.22), radius: 20, y: 16)
+                } else {
+                    shape.fill(fill)
+                        .shadow(color: warmBlack.opacity(0.05), radius: 1, y: 1)
+                        .shadow(color: warmBlack.opacity(0.10), radius: 12, y: 8)
+                }
+            }
+    }
+}
+
 /// Rest chips: +30s · Skip. Neutral in redesign v2 (orange is the current set's);
 /// `accent` keeps Ember text for callers that still need it, in the darker text tone.
 struct ChipStyle: ButtonStyle {
@@ -208,10 +237,10 @@ extension View {
     /// Screen margins from DESIGN.md.
     func screenMargins() -> some View { padding(.horizontal, Theme.Spacing.s5) }
 
-    /// Redesign v2 card: bgRaised, radius 20, continuous, hairline outer edge, no shadow.
-    func cardSurface(_ radius: CGFloat = Theme.Radius.card, fill: Color = Theme.Colors.bgRaised) -> some View {
-        background(fill, in: .continuous(radius))
-            .overlay(RoundedRectangle.smooth(radius).strokeBorder(Theme.Colors.cardStroke, lineWidth: Theme.Size.cardStroke))
+    /// Redesign v2 card: bgRaised, radius 20, continuous, `elevation.card` (light: soft
+    /// two-layer shadow; dark: a 0.5 pt top highlight, no shadow). `float` is `elevation.float`.
+    func cardSurface(_ radius: CGFloat = Theme.Radius.card, fill: Color = Theme.Colors.bgRaised, float: Bool = false) -> some View {
+        modifier(CardSurface(radius: radius, fill: fill, float: float))
     }
 
     /// Sentence-case section label ("Today's lifts").
