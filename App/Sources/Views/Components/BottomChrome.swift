@@ -75,7 +75,9 @@ import UIKit
 private struct ScrollEndProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let v = UIView(); v.isUserInteractionEnabled = false
-        for delay in [1.0, 1.8, 2.6] {
+        // Lazy lists keep growing their contentSize as rows realize (worst at AX sizes), so
+        // keep pushing to the true end until the shot is taken (the script waits 8 s).
+        for delay in stride(from: 1.0, through: 6.5, by: 0.5) {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak v] in
                 guard let window = v?.window else { return }
                 var found: UIScrollView?

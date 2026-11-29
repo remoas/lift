@@ -69,7 +69,8 @@ for f in "${FRAMES[@]}"; do
   size=""; end=""
   [[ "$f" == *@* ]] && { size="${f#*@}"; f="${f%@*}"; }
   [[ "$f" == *+end ]] && { end=1; f="${f%+end}"; }
-  shoot "$f" light "$size" 3 "$end"; shoot "$f" dark "$size" 3 "$end"
+  wait=3; [ -n "$end" ] && wait=8
+  shoot "$f" light "$size" "$wait" "$end"; shoot "$f" dark "$size" "$wait" "$end"
 done
 if [ -z "${REDESIGN_FRAMES:-}" ]; then
   shoot 03-workout light accessibility-extra-large
