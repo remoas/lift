@@ -10,15 +10,11 @@ import SwiftUI
 /// opaque bar mid-scroll. The top is left open so large titles still collapse.
 struct EndsAboveBottomChrome: ViewModifier {
     func body(content: Content) -> some View {
-        content.mask {
-            GeometryReader { g in
-                let overhang: CGFloat = 600
-                VStack(spacing: 0) {
-                    Rectangle().frame(height: max(0, g.size.height - g.safeAreaInsets.bottom) + overhang)
-                    Spacer(minLength: 0)
-                }
-                .offset(y: -overhang)
-            }
+        // A scroll view's frame already stops at the top of the bottom chrome (its
+        // content just draws past it), so the mask is the frame itself, stretched
+        // upward only. (Subtracting safeAreaInsets here cut it a whole bar too high.)
+        content.mask(alignment: .bottom) {
+            Rectangle().padding(.top, -600)
         }
     }
 }
