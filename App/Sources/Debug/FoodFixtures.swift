@@ -27,6 +27,8 @@ enum FoodFixtures {
 
     /// fl-03 hides the mic as an iOS 17–25 phone would; fl-00 uses the real gate.
     static var voice: VoiceGate.Decision? {
+        // Redesign 04c (QA N9): rest on Food keeps the mic pill above the accessory.
+        if Fixtures.requested == "04c-rest-food" { return .available }
         guard let f = frame else { return nil }
         switch f {
         case "fl-03-food-no-mic": return .hidden(.forcedOff)

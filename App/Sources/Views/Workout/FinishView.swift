@@ -71,11 +71,8 @@ struct FinishView: View {
                         Label(bests.count == 1 ? "1 new best" : "\(bests.count) new bests", systemImage: "trophy.fill")
                             .font(.headline)
                             .foregroundStyle(Theme.Colors.accentText)
-                        // QA S8: one wrapped line of names keeps the targets above Done.
-                        Text(ListFormatter.localizedString(byJoining: bests.map(\.exercise.name)))
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // QA S8: the card is a one-line count; each target row says "New best",
+                        // so the target list stays above Done.
                     }
                     .padding(Theme.Spacing.s4)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,10 +87,11 @@ struct FinishView: View {
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
                             row(exercise: b.exercise, last: i == beaten.count - 1) {
                                 // QA S8: one Text so "Press," never sits alone on a line.
-                                (Text("\(b.exercise.name),\u{00A0}") + Text(b.best).fontWeight(.semibold))
-                                    .font(.body.monospacedDigit())
+                                // QA S8: name on its own line; the result leads the detail and never splits.
+                                Text(b.exercise.name)
+                                    .font(.body)
                                     .fixedSize(horizontal: false, vertical: true)
-                            } detail: { b.detail }
+                            } detail: { b.best.replacingOccurrences(of: " ", with: "\u{00A0}") + " · " + b.detail }
                         }
                     }
                 }
