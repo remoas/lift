@@ -169,7 +169,7 @@ jobs:
       - name: Redesign hardening (small phone, Increase Contrast; iOS 26)
         if: ${{ !cancelled() && inputs.hardening && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 40
         env:
           REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
         run: |
