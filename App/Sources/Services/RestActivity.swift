@@ -297,7 +297,7 @@ final class RestActivityController {
             needsWeight: shown?.needsWeight ?? false,
             lastWeight: lastWeight,
             lastReps: lastReps,
-            mediaKey: ex.mediaRef.flatMap { ExerciseMedia(key: $0)?.isLicensedImagery == true ? $0 : nil },
+            mediaKey: SurfaceMedia.thumbName(mediaRef: ex.mediaRef) == nil ? nil : ex.mediaRef,
             symbol: Theme.Symbols.region(ex.primaryMuscles.first?.region))
     }
 }

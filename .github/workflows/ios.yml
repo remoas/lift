@@ -40,6 +40,10 @@ on:
         description: "Clip-viewer Grok credit and Settings Acknowledgements (light, dark)"
         type: boolean
         default: false
+      watch_screens:
+        description: "Watch screenshots only (without the other extras)"
+        type: boolean
+        default: false
       redesign_frames:
         description: "Redesign frames to shoot, space-separated (empty = the phase 1-3 set plus AX3)"
         type: string
@@ -88,9 +92,12 @@ jobs:
           grep -cE "warning:" review-logs/watch-build.log || true
           /usr/libexec/PlistBuddy -c Print build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist | tee review-logs/watch-info.txt
       - name: Watch screenshots
-        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && (inputs.extras || inputs.watch_screens) && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 30
+        env:
+          # watch_screens alone: the redesign v2 phase 7 set (AC 159), not all 20 frames.
+          WATCH_FRAMES: ${{ (inputs.watch_screens && !inputs.extras) && 'w02-exercise w05-first-time w06-rest w07-rest-up w08-target-hit w11-always-on w19-crown-focus w20-after-miss w21-new-best-aod w22-custom-exercise' || '' }}
         run: scripts/watch-screenshots.sh build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app screenshots-review/watch
       - name: Build and UI-test (iPhone 16 simulator, unsigned)
         if: ${{ inputs.ios_tests }}

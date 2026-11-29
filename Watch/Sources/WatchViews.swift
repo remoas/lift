@@ -338,8 +338,10 @@ struct ExercisePage: View {
         let large = WatchTheme.isLarge
         let counting = store.liveCount(for: exercise) != nil
         var rows: [CGFloat] = []
-        rows.append(WatchFit.height(exercise.name, WatchFit.title, width: width,
-                                    lines: (fit >= 3 || (counting && !large)) ? 1 : 2))
+        let thumb = WatchThumb.shows(name: exercise.name, width: width)
+        rows.append(max(thumb ? WatchThumb.side : 0,
+                        WatchFit.height(exercise.name, WatchFit.title, width: thumb ? width - WatchThumb.footprint : width,
+                                        lines: (fit >= 3 || (counting && !large)) ? 1 : 2)))
         if counting {
             rows.append(WatchFit.line(WatchFit.caption2) + (large ? 54 : 40) + 7 + WatchFit.line(WatchFit.caption2))
         } else {
@@ -373,14 +375,14 @@ struct ExercisePage: View {
                 Button { showFullLast = true } label: {
                     // A 44 pt hit target around the same-size name (QA 4, Must 3): the
                     // shape reaches past the text; the layout doesn't move.
-                    title.contentShape(Rectangle().inset(by: -14))
+                    titleRow(title).contentShape(Rectangle().inset(by: -14))
                 }
                     .buttonStyle(.plain)
                     .accessibilityLabel(exercise.name)
                     .accessibilityValue(full)
                     .accessibilityHint("Shows every set")
             } else {
-                title
+                titleRow(title)
             }
             if let count = store.liveCount(for: exercise) {
                 countingBody(count)
@@ -550,15 +552,33 @@ struct ExercisePage: View {
 
     private func newBestView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(exercise.name).watchTitle()
-            Text("New best").font(.caption2.weight(.semibold)).foregroundStyle(WatchTheme.ember)
+            titleRow(Text(exercise.name).watchTitle())
+            // On the radial Ember the label is white; the bar stays the one Ember mark on Always-On.
+            Text("New best").font(.caption2.weight(.semibold)).foregroundStyle(dimmed ? WatchTheme.ember : WatchTheme.textPrimary)
             Text(text).font(WatchTheme.hero(30)).foregroundStyle(WatchTheme.textPrimary).theBar(dimmed: dimmed)
             Spacer()
         }
         .padding(.leading, WatchTheme.inset)
         .padding(.trailing, WatchTheme.trailingInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { NewBestBackground(dimmed: dimmed).ignoresSafeArea() }
+        .accessibilityElement(children: .combine)
     }
+
+    /// Spec v2 AC 159: the 30 pt thumbnail beside the name when it fits.
+    @ViewBuilder private func titleRow<T: View>(_ title: T) -> some View {
+        if showsThumb {
+            HStack(alignment: .center, spacing: 8) {
+                WatchThumb(libraryID: exercise.libraryID)
+                title
+            }
+        } else {
+            title
+        }
+    }
+
+    private var contentWidth: CGFloat { WKInterfaceDeviceWidth.value - WatchTheme.inset - WatchTheme.trailingInset }
+    private var showsThumb: Bool { WatchThumb.shows(name: exercise.name, width: contentWidth) }
 
     /// Never blocked: logs whatever is on screen (the live count if counting).
     /// The Crown goes back to moving between exercises afterwards.

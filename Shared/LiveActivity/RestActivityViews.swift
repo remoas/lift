@@ -121,8 +121,7 @@ struct MiniRing: View {
 /// Square thumbs bundled in the extension (tools/make_surface_thumbs.py), keyed by mediaRef.
 enum SurfaceThumbs {
     static func image(_ key: String?) -> UIImage? {
-        guard let key, !key.contains("/") else { return nil }
-        let name = key.replacingOccurrences(of: ":", with: "-")
+        guard let name = SurfaceMedia.thumbName(mediaRef: key) else { return nil }
         guard let url = Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Phone") else { return nil }
         return UIImage(contentsOfFile: url.path)
     }

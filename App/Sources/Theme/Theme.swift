@@ -1,4 +1,5 @@
 import SwiftUI
+import LiftCore
 
 /// The single style layer (CDO DESIGN.md, draft). Views use these tokens only.
 /// Colours live in Assets.xcassets/Colors with Any + Dark appearances.
@@ -59,18 +60,7 @@ enum Theme {
 
     /// Placeholder glyphs for exercises without cleared media (one per body region).
     enum Symbols {
-        static func region(_ region: String?) -> String {
-            switch region {
-            case "Chest": return "figure.strengthtraining.traditional"
-            case "Shoulders": return "figure.arms.open"
-            case "Back": return "figure.rower"
-            case "Arms": return "dumbbell.fill"
-            case "Legs": return "figure.step.training"
-            case "Core": return "figure.core.training"
-            case "Neck": return "figure.mind.and.body"
-            default: return "figure.flexibility"
-            }
-        }
+        static func region(_ region: String?) -> String { SurfaceMedia.regionSymbol(region) }
     }
 
     enum Spacing {

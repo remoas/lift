@@ -15,4 +15,12 @@ final class SurfaceTextTests: XCTestCase {
         XCTAssertEqual(RestActivityText.ready(weight: 0, unit: .lb, kind: .bodyweight, beat: beat), "Bodyweight · Beat 13 reps")
         XCTAssertEqual(RestActivityText.ready(weight: 185, unit: .lb, kind: .loaded, beat: nil), "185 lb")
     }
+
+    func testSurfaceThumbNames() {
+        XCTAssertEqual(SurfaceMedia.thumbName(mediaRef: "still:ab-wheel-rollout"), "still-ab-wheel-rollout")
+        XCTAssertNil(SurfaceMedia.thumbName(mediaRef: "video:../x"))
+        XCTAssertNil(SurfaceMedia.thumbName(mediaRef: nil))
+        XCTAssertEqual(SurfaceMedia.regionSymbol("Back"), "figure.rower")
+        XCTAssertEqual(SurfaceMedia.regionSymbol(nil), "figure.flexibility")
+    }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LiftCore
 
 /// DESIGN.md dark tokens on the watch (true black canvas; watch.md).
 enum WatchTheme {
@@ -28,7 +29,8 @@ enum WatchTheme {
     /// 45 / 49 mm get the larger step (watch.md §3).
     static var isLarge: Bool { WKInterfaceDeviceWidth.value >= 198 }
 
-    static func hero(_ size: CGFloat) -> Font { .system(size: isLarge ? size * 1.15 : size, weight: .semibold, design: .rounded).monospacedDigit() }
+    /// Spec v2 AC 159: SF Compact Rounded heavy for numbers.
+    static func hero(_ size: CGFloat) -> Font { .system(size: isLarge ? size * 1.15 : size, weight: .heavy, design: .rounded).monospacedDigit() }
 }
 
 import WatchKit
@@ -146,7 +148,7 @@ enum WatchFit {
     static var footnoteSemibold: UIFont { .systemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .semibold) }
     static var title: UIFont { .systemFont(ofSize: WatchTheme.isLarge ? 19 : 17, weight: .semibold) }
     /// Matches WatchTheme.hero (rounded has the same line height as the system face).
-    static func hero(_ size: CGFloat) -> UIFont { .systemFont(ofSize: WatchTheme.isLarge ? size * 1.15 : size, weight: .semibold) }
+    static func hero(_ size: CGFloat) -> UIFont { .systemFont(ofSize: WatchTheme.isLarge ? size * 1.15 : size, weight: .heavy) }
 
     static func line(_ f: UIFont) -> CGFloat { ceil(f.lineHeight) }
 
@@ -158,5 +160,64 @@ enum WatchFit {
                                              attributes: [.font: f], context: nil)
         let n = max(1, Int((ceil(r.height) / f.lineHeight).rounded()))
         return CGFloat(lines.map { min(n, $0) } ?? n) * line(f)
+    }
+}
+
+// MARK: Spec v2 AC 159: thumbnail and the new-best moment
+
+/// A 30 pt exercise thumbnail from the Watch bundle (Thumbs/, made by
+/// tools/make_surface_thumbs.py); custom exercises get the region symbol.
+struct WatchThumb: View {
+    let libraryID: String?
+    static let side: CGFloat = 30
+    /// Thumb plus its gap: the header width the title gives up.
+    static let footprint: CGFloat = side + 8
+
+    var body: some View {
+        ZStack {
+            if let img = Self.image(libraryID) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                WatchTheme.raised
+                Image(systemName: SurfaceMedia.regionSymbol(libraryID: libraryID))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(WatchTheme.textPrimary)
+            }
+        }
+        .frame(width: Self.side, height: Self.side)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private static var cache: [String: UIImage] = [:]
+    static func image(_ libraryID: String?) -> UIImage? {
+        guard let name = SurfaceMedia.thumbName(libraryID: libraryID) else { return nil }
+        if let hit = cache[name] { return hit }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Thumbs"),
+              let img = UIImage(contentsOfFile: url.path) else { return nil }
+        cache[name] = img
+        return img
+    }
+
+    /// 45/49 mm always; 40/41 mm only while the title still fits two lines beside it.
+    static func shows(name: String, width: CGFloat) -> Bool {
+        if WatchTheme.isLarge { return true }
+        let f = WatchFit.title
+        return WatchFit.height(name, f, width: width - footprint) <= 2 * WatchFit.line(f)
+    }
+}
+
+/// The new-best moment: Ember at the bottom fading to black behind the text, so
+/// white type stays on the dark end. Always-On drops it to black (luminance must
+/// fall); it lasts as long as the store shows the best (2 s, under the phone's 4 s).
+struct NewBestBackground: View {
+    var dimmed: Bool
+    var body: some View {
+        if dimmed {
+            Color.black
+        } else {
+            RadialGradient(colors: [WatchTheme.ember, WatchTheme.ember.opacity(0.45), .black],
+                           center: UnitPoint(x: 0.5, y: 1.25), startRadius: 0, endRadius: 210)
+        }
     }
 }
