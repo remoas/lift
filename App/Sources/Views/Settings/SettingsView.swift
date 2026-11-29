@@ -33,9 +33,8 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle(isOn: $settings.showOtherUnit) { SettingsLabel("Show the other unit too", "arrow.left.arrow.right") }
-                } header: { Text("Units").textCase(nil) } footer: {
-                    Text("Each set keeps the unit you logged it in, so switching never changes a record.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                } header: { Text("Units").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
+                    muted("Each set keeps the unit you logged it in, so switching never changes a record.")
                 }
 
                 Section {
@@ -46,25 +45,25 @@ struct SettingsView: View {
                     NavigationLink { PlatesEditor(unit: .kg) } label: {
                         PlateRow(title: "Kilograms", set: settings.plateSetKg, summary: plateSummary(settings.plateSetKg))
                     }
-                } header: { Text("Bar and plates").textCase(nil) }
+                } header: { Text("Bar and plates").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle(isOn: $settings.autoStartRest) { SettingsLabel("Start rest after each set", "timer") }
                     restStepper("Working sets", value: $settings.workingRestSeconds)
                     restStepper("Warm-up sets", value: $settings.warmupRestSeconds)
-                } header: { Text("Rest").textCase(nil) }
+                } header: { Text("Rest").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle(isOn: $settings.celebrateBanner) { SettingsLabel("Banner", "rectangle.topthird.inset.filled") }
                     Toggle(isOn: $settings.celebrateHaptic) { SettingsLabel("Haptic", "iphone.radiowaves.left.and.right") }
-                } header: { Text("Celebrate new bests").textCase(nil) }
+                } header: { Text("Celebrate new bests").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
                     Toggle(isOn: Binding(get: { settings.proteinGoal != nil },
                                                                set: { settings.proteinGoal = $0 ? (lastGoal ?? 150) : nil })) { SettingsLabel("Protein goal", "fork.knife") }
                     if let goal = settings.proteinGoal {
                         Stepper(value: Binding(get: { goal }, set: { settings.proteinGoal = $0; lastGoal = $0 }), in: 20...400, step: 5) {
-                            LabeledContent("Goal", value: "\(goal) g").monospacedDigit()
+                            LabeledContent("Goal") { muted("\(goal) g").monospacedDigit() }
                         }
                         .frame(minHeight: Theme.Size.hit)
                     }
@@ -80,18 +79,17 @@ struct SettingsView: View {
                 .id("food")
 
                 Section {
-                    LabeledContent { Text(healthText) } label: { SettingsLabel("Apple Health", "heart.text.square") }
-                    LabeledContent { Text(icloudText).monospacedDigit() } label: { SettingsLabel("iCloud backup", "icloud") }
+                    LabeledContent { muted(healthText) } label: { SettingsLabel("Apple Health", "heart.text.square") }
+                    LabeledContent { muted(icloudText).monospacedDigit() } label: { SettingsLabel("iCloud backup", "icloud") }
                     Button { export() } label: { SettingsLabel("Export as CSV", "square.and.arrow.up") }
                         .foregroundStyle(Theme.Colors.textPrimary)
-                } header: { Text("Data").textCase(nil) }
+                } header: { Text("Data").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
 
                 Section {
-                    LabeledContent { Text(version).monospacedDigit() } label: { SettingsLabel("Version", "info.circle") }
+                    LabeledContent { muted(version).monospacedDigit() } label: { SettingsLabel("Version", "info.circle") }
                     NavigationLink(value: "acknowledgements") { SettingsLabel("Acknowledgements", "text.book.closed") }
-                } header: { Text("About").textCase(nil) } footer: {
-                    Text("Food estimates: \(FoodTable.citation) Public domain (CC0).")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                } header: { Text("About").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
+                    muted("Food estimates: \(FoodTable.citation) Public domain (CC0).")
                 }
             }
             .tint(Theme.Colors.success)
@@ -129,7 +127,7 @@ struct SettingsView: View {
 
     private func restStepper(_ label: String, value: Binding<Int>) -> some View {
         Stepper(value: value, in: 15...600, step: 15) {
-            LabeledContent(label, value: RestCountdown.format(TimeInterval(value.wrappedValue))).monospacedDigit()
+            LabeledContent(label) { muted(RestCountdown.format(TimeInterval(value.wrappedValue))).monospacedDigit() }
         }
         .frame(minHeight: Theme.Size.hit)   // 44 pt rows around the 32 pt system stepper (NIT 23)
     }
@@ -150,6 +148,12 @@ struct SettingsView: View {
         if FileManager.default.ubiquityIdentityToken == nil { return "Off: workouts stay on this iPhone only" }
         guard let last = cloud.lastSync else { return "On" }
         return "Backed up \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    /// Form footers and LabeledContent values default to the system secondary
+    /// label (#868589 / #8A8A8E on light, ~3.3:1). textSecondary holds 4.5:1 (QA R2).
+    private func muted(_ s: String) -> Text {
+        Text(s).foregroundStyle(Theme.Colors.textSecondary)
     }
 
     private var version: String {
@@ -196,7 +200,7 @@ struct PlatesEditor: View {
         Form {
             Section {
                 Stepper(value: Binding(get: { set.bar }, set: { var s = set; s.bar = $0; settings.setPlates(s) }), in: 0...60, step: unit == .kg ? 2.5 : 5) {
-                    LabeledContent("Bar", value: "\(UnitMath.format(set.bar)) \(unit.symbol)").monospacedDigit()
+                    LabeledContent("Bar") { Text("\(UnitMath.format(set.bar)) \(unit.symbol)").foregroundStyle(Theme.Colors.textSecondary).monospacedDigit() }
                 }
                 .frame(minHeight: Theme.Size.hit)
             }
@@ -222,7 +226,7 @@ struct PlatesEditor: View {
                         newPlate = ""
                     }
                 }
-            } header: { Text("Plates").textCase(nil) }
+            } header: { Text("Plates").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
         }
         .tint(Theme.Colors.success)
         .navigationTitle(unit == .lb ? "Pounds" : "Kilograms")

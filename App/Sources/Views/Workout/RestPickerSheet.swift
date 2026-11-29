@@ -32,6 +32,7 @@ struct RestPickerSheet: View {
                     }
                 } footer: {
                     Text("From the next set. +30s during rest only changes this break.")
+                        .foregroundStyle(Theme.Colors.textSecondary)
                 }
             }
             .navigationTitle("Rest for \(exercise.name)")
