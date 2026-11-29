@@ -11,6 +11,7 @@ struct CardSegment: View {
     /// Space under the card's last row, before the next card.
     var gapBelow: CGFloat = Theme.Spacing.s3
     var fill: Color = Theme.Colors.bgRaised
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var radii: RectangleCornerRadii {
         let r = Theme.Radius.card
@@ -29,7 +30,7 @@ struct CardSegment: View {
         ZStack {
             Theme.Colors.bgCanvas
             shape.fill(fill)
-                .overlay(shape.stroke(Theme.Colors.cardStroke, lineWidth: Theme.Size.cardStroke))
+                .overlay(shape.stroke(contrast == .increased ? Theme.Colors.textTertiary : Theme.Colors.cardStroke, lineWidth: contrast == .increased ? 1 : Theme.Size.cardStroke))
                 // Push the open edges past the row so their stroke is clipped off.
                 .padding(.top, opensUp ? -1 : 0)
                 .padding(.bottom, opensDown ? -1 : 0)
