@@ -93,7 +93,6 @@ struct MonthCalendar: View {
         let days = HistoryCalendar.days(monthEntries)
         let levels = HistoryCalendar.levels(Array(days.values))
         let grid = HistoryCalendar.monthGrid(containing: now)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
         VStack(alignment: .leading, spacing: Theme.Spacing.s3) {
             HStack(alignment: .firstTextBaseline) {
                 Text(now.formatted(.dateTime.month(.wide)))
@@ -105,20 +104,33 @@ struct MonthCalendar: View {
                         .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                 }
             }
-            LazyVGrid(columns: columns, spacing: Theme.Spacing.s1) {
-                ForEach(HistoryCalendar.week(containing: now), id: \.self) { d in
-                    Text(d.formatted(.dateTime.weekday(.narrow)))
-                        .font(.caption.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
-                        .accessibilityHidden(true)
+            // Plain stacks, not a LazyVGrid: a lazy grid inside a List row looped the
+            // collection view's self-sizing on the small phone (crash on SE, QA e153f07).
+            VStack(spacing: Theme.Spacing.s1) {
+                HStack(spacing: 0) {
+                    ForEach(HistoryCalendar.week(containing: now), id: \.self) { d in
+                        Text(d.formatted(.dateTime.weekday(.narrow)))
+                            .font(.caption.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
                 }
-                ForEach(Array(grid.enumerated()), id: \.offset) { _, date in
-                    if let date {
-                        let key = cal.startOfDay(for: date)
-                        DayCell(date: date, level: levels[key] ?? 0, isToday: cal.isDateInToday(date), isFuture: date > now)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(dayLabel(date, days[key]))
-                    } else {
-                        Color.clear.frame(height: 36).accessibilityHidden(true)
+                ForEach(Array(stride(from: 0, to: grid.count, by: 7)), id: \.self) { start in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { col in
+                            let i = start + col
+                            Group {
+                                if i < grid.count, let date = grid[i] {
+                                    let key = cal.startOfDay(for: date)
+                                    DayCell(date: date, level: levels[key] ?? 0, isToday: cal.isDateInToday(date), isFuture: date > now)
+                                        .accessibilityElement(children: .ignore)
+                                        .accessibilityLabel(dayLabel(date, days[key]))
+                                } else {
+                                    Color.clear.frame(height: 36).accessibilityHidden(true)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
                     }
                 }
             }

@@ -56,18 +56,48 @@ struct FixtureScrollEnd: ViewModifier {
         false
         #endif
     }
+
     func body(content: Content) -> some View {
         #if DEBUG
-        if FixtureScrollEnd.active, #available(iOS 18.0, *) {
-            content.defaultScrollAnchor(.bottom)
-        } else {
-            content
-        }
+        if Self.active { content.background(ScrollEndProbe().allowsHitTesting(false)) } else { content }
         #else
         content
         #endif
     }
 }
+
+#if DEBUG
+import UIKit
+
+/// Screenshot fixtures only: after layout settles, scrolls the visible scroll view to its true
+/// maximum offset (content + margins + chrome insets), the state a user reaches by scrolling
+/// to the end, so QA can check the last row and Add set against the bar.
+private struct ScrollEndProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(); v.isUserInteractionEnabled = false
+        for delay in [1.0, 1.8, 2.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak v] in
+                guard let window = v?.window else { return }
+                var found: UIScrollView?
+                func walk(_ view: UIView) {
+                    if let sv = view as? UIScrollView, !sv.isHidden, sv.alpha > 0.01,
+                       sv.bounds.width >= window.bounds.width * 0.8, sv.contentSize.height > sv.bounds.height + 20 {
+                        found = sv
+                    }
+                    view.subviews.forEach(walk)
+                }
+                walk(window)
+                if let sv = found {
+                    let y = sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height
+                    sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: max(y, -sv.adjustedContentInset.top)), animated: false)
+                }
+            }
+        }
+        return v
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+#endif
 
 extension View {
     func clearsBottomChrome() -> some View { modifier(ClearsBottomChrome()) }

@@ -97,7 +97,7 @@ struct HistoryView: View {
         return HStack(spacing: Theme.Spacing.s3) {
             StackedThumbs(exercises: Array(exercises.prefix(3)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.rowTitle(w)).font(.body).foregroundStyle(Theme.Colors.textPrimary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(Self.rowTitle(w)).font(.body).foregroundStyle(Theme.Colors.textPrimary).lineLimit(3)
                 Text("\(w.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(minutes) min")
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
