@@ -199,11 +199,13 @@ struct WatchThumb: View {
         return img
     }
 
-    /// 45/49 mm always; 40/41 mm only while the title still fits two lines beside it.
-    static func shows(name: String, width: CGFloat) -> Bool {
+    /// 45/49 mm always. 40/41 mm only when the title still fits the `lines` it is
+    /// given beside the thumbnail (AC 159: omit it rather than ellipsize or wrap past
+    /// two lines); the estimate is padded so it errs toward omitting.
+    static func shows(name: String, width: CGFloat, lines: Int = 2) -> Bool {
         if WatchTheme.isLarge { return true }
         let f = WatchFit.title
-        return WatchFit.height(name, f, width: width - footprint) <= 2 * WatchFit.line(f)
+        return WatchFit.height(name, f, width: width - footprint - 6) <= CGFloat(lines) * WatchFit.line(f)
     }
 }
 

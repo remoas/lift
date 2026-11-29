@@ -333,15 +333,20 @@ struct ExercisePage: View {
         return (Self.maxFit, false)
     }
 
+    private func titleLines(fit: Int, counting: Bool) -> Int {
+        (fit >= 3 || (counting && !WatchTheme.isLarge)) ? 1 : 2
+    }
+
     /// logContent's height at a ladder step, from the same fonts and texts.
     private func estimatedHeight(fit: Int, width: CGFloat, hint: Bool) -> CGFloat {
         let large = WatchTheme.isLarge
         let counting = store.liveCount(for: exercise) != nil
         var rows: [CGFloat] = []
-        let thumb = WatchThumb.shows(name: exercise.name, width: width)
+        let titleLn = titleLines(fit: fit, counting: counting)
+        let thumb = WatchThumb.shows(name: exercise.name, width: width, lines: titleLn)
         rows.append(max(thumb ? WatchThumb.side : 0,
                         WatchFit.height(exercise.name, WatchFit.title, width: thumb ? width - WatchThumb.footprint : width,
-                                        lines: (fit >= 3 || (counting && !large)) ? 1 : 2)))
+                                        lines: titleLn)))
         if counting {
             rows.append(WatchFit.line(WatchFit.caption2) + (large ? 54 : 40) + 7 + WatchFit.line(WatchFit.caption2))
         } else {
@@ -375,14 +380,14 @@ struct ExercisePage: View {
                 Button { showFullLast = true } label: {
                     // A 44 pt hit target around the same-size name (QA 4, Must 3): the
                     // shape reaches past the text; the layout doesn't move.
-                    titleRow(title).contentShape(Rectangle().inset(by: -14))
+                    titleRow(title, lines: titleLines(fit: fit, counting: counting)).contentShape(Rectangle().inset(by: -14))
                 }
                     .buttonStyle(.plain)
                     .accessibilityLabel(exercise.name)
                     .accessibilityValue(full)
                     .accessibilityHint("Shows every set")
             } else {
-                titleRow(title)
+                titleRow(title, lines: titleLines(fit: fit, counting: counting))
             }
             if let count = store.liveCount(for: exercise) {
                 countingBody(count)
@@ -565,9 +570,9 @@ struct ExercisePage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Spec v2 AC 159: the 30 pt thumbnail beside the name when it fits.
-    @ViewBuilder private func titleRow<T: View>(_ title: T) -> some View {
-        if showsThumb {
+    /// Spec v2 AC 159: the 30 pt thumbnail beside the name when the name still fits.
+    @ViewBuilder private func titleRow<T: View>(_ title: T, lines: Int = 2) -> some View {
+        if WatchThumb.shows(name: exercise.name, width: contentWidth, lines: lines) {
             HStack(alignment: .center, spacing: 8) {
                 WatchThumb(libraryID: exercise.libraryID)
                 title
@@ -578,7 +583,6 @@ struct ExercisePage: View {
     }
 
     private var contentWidth: CGFloat { WKInterfaceDeviceWidth.value - WatchTheme.inset - WatchTheme.trailingInset }
-    private var showsThumb: Bool { WatchThumb.shows(name: exercise.name, width: contentWidth) }
 
     /// Never blocked: logs whatever is on screen (the live count if counting).
     /// The Crown goes back to moving between exercises afterwards.
