@@ -18,14 +18,48 @@ on:
         description: "Upload the IPA to App Store Connect (needs Ben's yes for this build). Off = archive + export only"
         type: boolean
         default: false
+      signing_op:
+        description: "Signing housekeeping instead of a build: list | revoke | create | profile (see scripts/asc_signing.py)"
+        default: ""
+      signing_args:
+        description: "Arguments for signing_op, space separated"
+        default: ""
 permissions:
   contents: read
 concurrency:
   group: testflight
   cancel-in-progress: false
 jobs:
+  signing:
+    if: github.repository == 'remoas/lift' && github.actor == 'remoas' && inputs.signing_op != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: ASC signing op
+        env:
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          OP: ${{ inputs.signing_op }}
+          ARGS: ${{ inputs.signing_args }}
+        run: |
+          pip3 install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || pip3 install --quiet pyjwt cryptography
+          K=$(mktemp); printf %s "$ASC_KEY_P8_B64" | base64 --decode > "$K"; chmod 600 "$K"
+          export ASC_KEY_PATH="$K"
+          trap 'rm -f "$K"' EXIT
+          python3 scripts/asc_signing.py "$OP" $ARGS 2>&1 | tee signing-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signing-out
+          path: |
+            signing-log.txt
+            signing-out/
+          if-no-files-found: ignore
   archive:
-    if: github.repository == 'remoas/lift' && github.actor == 'remoas'
+    if: github.repository == 'remoas/lift' && github.actor == 'remoas' && inputs.signing_op == ''
     runs-on: macos-15
     timeout-minutes: 60
     env:
