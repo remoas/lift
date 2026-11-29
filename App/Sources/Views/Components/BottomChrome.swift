@@ -10,11 +10,16 @@ import SwiftUI
 /// opaque bar mid-scroll. The top is left open so large titles still collapse.
 struct EndsAboveBottomChrome: ViewModifier {
     func body(content: Content) -> some View {
-        // A scroll view's frame already stops at the top of the bottom chrome (its
-        // content just draws past it), so the mask is the frame itself, stretched
-        // upward only. (Subtracting safeAreaInsets here cut it a whole bar too high.)
-        content.mask(alignment: .bottom) {
-            Rectangle().padding(.top, -600)
+        if RestDock.usesAccessory {
+            // iOS 26: the glass bar and accessory float over the scroll view, so the
+            // content is cut at the scroll view's own frame (its top stays open).
+            content.mask(alignment: .bottom) {
+                Rectangle().padding(.top, -600)
+            }
+        } else {
+            // iOS 17–25: RestDockInset already ends the tab's content above the opaque
+            // bar and the docked pill, so there is nothing to mask.
+            content
         }
     }
 }

@@ -334,17 +334,24 @@ private struct RestDockInset: ViewModifier {
         if RestDock.usesAccessory {
             content
         } else {
+            // QA B2 (iOS 17–25): the pill is a sibling under the tab's content, not a
+            // safeAreaInset overlay, so the NavigationStack and its List end at the
+            // pill's real top edge (and, with no rest, at the tab bar's). Nothing is
+            // drawn under the opaque bar or the pill. The top keeps its safe area so the
+            // large title still collapses.
             let dock = RestDock.shared
-            content
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if dock.isActive, let session = dock.session {
-                        RestDockBar(session: session)
-                            .padding(.horizontal, Theme.Spacing.s3)
-                            .padding(.bottom, Theme.Spacing.s2)
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
+            VStack(spacing: 0) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if dock.isActive, let session = dock.session {
+                    RestDockBar(session: session)
+                        .padding(.horizontal, Theme.Spacing.s3)
+                        .padding(.vertical, Theme.Spacing.s2)
+                        .background(Theme.Colors.bgCanvas)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
-                .animation(reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner, value: dock.isActive)
+            }
+            .ignoresSafeArea(.container, edges: .top)
+            .animation(reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner, value: dock.isActive)
         }
     }
 }
