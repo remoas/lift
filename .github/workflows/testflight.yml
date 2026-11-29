@@ -94,6 +94,22 @@ jobs:
             /usr/libexec/PlistBuddy -c "Delete :aps-environment" App/Lift.entitlements || true
           fi
           cp App/Lift.entitlements tf-logs/entitlements-requested.plist
+      - name: Import the Lift CI development certificate (so Xcode reuses it instead of creating a new one each run)
+        env:
+          DEV_P12_B64: ${{ secrets.LIFT_DEV_CERT_P12_B64 }}
+          DEV_P12_PASSWORD: ${{ secrets.LIFT_DEV_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/lift-ci.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 7200 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          printf %s "$DEV_P12_B64" | base64 --decode > "$RUNNER_TEMP/dev.p12"
+          security import "$RUNNER_TEMP/dev.p12" -k "$KC" -P "$DEV_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/dev.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          security default-keychain -s "$KC"
+          security find-identity -v -p codesigning "$KC" | sed -E 's/[0-9A-F]{40}/<sha1>/' | tee tf-logs/identities.txt
       - name: Archive (Release, automatic signing)
         run: |
           set -o pipefail
@@ -167,7 +183,9 @@ jobs:
           python3 scripts/asc_add_to_group.py 6839677746 "${{ inputs.build_number }}" "Lift Internal" 45 2>&1 | tee tf-logs/group.log
       - name: Remove key
         if: always()
-        run: rm -rf ~/.appstoreconnect
+        run: |
+          rm -rf ~/.appstoreconnect
+          security delete-keychain "$RUNNER_TEMP/lift-ci.keychain-db" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
