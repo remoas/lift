@@ -82,12 +82,12 @@ struct FoodLogSheet: View {
         .padding(.horizontal, Theme.Spacing.s5)
         .padding(.top, Theme.Spacing.s6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Colors.bgCanvas)
+        .background(Theme.Colors.bgRaised)
         .animation(reduceMotion ? Theme.Motion.fadeReduced : Theme.Motion.springBanner, value: stage)
         .presentationDetents(detents, selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)  // AC 135: 28 pt sheet top radius
-        .presentationBackground(Theme.Colors.bgCanvas)
+        .presentationBackground(Theme.Colors.bgRaised)  // spec v2: sheets are bgRaised
         .overlay { ToastOverlay() }
         .task { await begin() }
         .onChange(of: capture.phase) { _, phase in follow(phase) }
@@ -227,7 +227,7 @@ struct FoodLogSheet: View {
                     Button(action: stopAndEstimate) {
                         Circle()
                             .fill(Theme.Colors.accent)
-                            .frame(width: 68, height: 68)
+                            .frame(width: 64, height: 64)
                             .overlay {
                                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                                     .fill(Theme.Colors.onAccent)

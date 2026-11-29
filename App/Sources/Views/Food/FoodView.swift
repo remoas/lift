@@ -3,9 +3,9 @@ import SwiftData
 import FoodCore
 
 /// The Food tab, the middle of Log / Food / History (AC 124, Ben 12:38pm AST,
-/// 28 Nov 2026). Today's protein, Meals today, and the one way in: the
-/// "Say what you ate" pill on iOS 26+, or Type a meal everywhere else (AC 125).
-/// Current Lift style: large title, plain list on bgCanvas, typographic numbers.
+/// 28 Nov 2026). Today's protein in a raised card, then the one way in: an
+/// in-content 56 pt "Say what you ate" button on iOS 26+, or a full-width
+/// Type a meal button everywhere else (AC 125, redesign v2 F1-F4).
 struct FoodView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.modelContext) private var context
@@ -32,12 +32,20 @@ struct FoodView: View {
                         Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
                             .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
                         ProteinBlock(total: total, kcal: kcal, meals: today.count)
+                            .padding(Theme.Spacing.s4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .cardSurface()
                         if !food.voiceAvailable {
                             // iOS 17–25, or no SpeechTranscriber: the only entry (F3).
-                            Button("Type a meal") { sheet = .type }
-                                .buttonStyle(SecondaryButtonStyle())
-                        } else if today.isEmpty {
-                            VoiceHint()
+                            Button { sheet = .type } label: {
+                                Label("Type a meal", systemImage: "plus")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        } else {
+                            if today.isEmpty { VoiceHint() }
+                            // F1/F4: in content, under the card (or the lede), so it never
+                            // shares a slot with the rest accessory.
+                            MicButton { sheet = .voice }
                         }
                     }
                     .padding(.bottom, Theme.Spacing.s1)
@@ -47,12 +55,15 @@ struct FoodView: View {
 
                 if !today.isEmpty {
                     Section {
-                        ForEach(today) { meal in
+                        ForEach(Array(today.enumerated()), id: \.element.id) { i, meal in
                             Button { sheet = .meal(meal) } label: { MealRow(meal: meal) }
                                 .buttonStyle(.plain)
                                 .accessibilityHint("Edit meal")
+                                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s4))
+                                .listRowSeparator(i == 0 ? .hidden : .visible, edges: .top)
+                                .listRowSeparator(i == today.count - 1 ? .hidden : .visible, edges: .bottom)
                                 .listRowSeparatorTint(Theme.Colors.separator)
-                                .listRowBackground(Theme.Colors.bgCanvas)
+                                .listRowBackground(CardSegment(position: today.count == 1 ? .single : i == 0 ? .top : i == today.count - 1 ? .bottom : .middle, gapBelow: Theme.Spacing.s1))
                                 .id(meal.id)
                                 .swipeActions(edge: .trailing) {
                                     Button("Delete", role: .destructive) { food.delete(meal, context: context, toasts: toasts) }
@@ -66,8 +77,8 @@ struct FoodView: View {
                 } else if food.voiceAvailable {
                     Section { typeLink.id("type-link") }
                 }
-                // Real list row, not contentMargins: List was ignoring the margin
-                // and the pill still covered Type a meal (QA S2).
+                // Room for the toast over the tab bar / rest accessory (QA S2); the mic
+                // is in content now, so there is no pill to clear.
                 Section {
                     Color.clear
                         .frame(height: listBottomClearance)
@@ -81,13 +92,6 @@ struct FoodView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Theme.Colors.bgCanvas)
-            .overlay(alignment: .bottom) {
-                if food.voiceAvailable {
-                    MicPill { sheet = .voice }
-                        .padding(.bottom, Theme.Spacing.s3)
-                        .padding(.top, Theme.Spacing.s2)
-                }
-            }
             .onAppear { scrollMealList(proxy) }
             .onChange(of: today.count) { _, _ in scrollMealList(proxy) }
             .onChange(of: toasts.current != nil) { _, _ in scrollMealList(proxy) }
@@ -109,14 +113,9 @@ struct FoodView: View {
         #endif
     }
 
-    /// Pill height (56 + 8 + 12). When a toast is up, also reserve the toast
-    /// and the extra space it sits above the pill: the overlay’s 96+72 padding
-    /// is added on top of the home-indicator safe area, so the bar’s top is
-    /// about 48 pt above the pill slot (QA S2, fl-09-saved).
+    /// Only a toast needs room now: its height plus the gap it sits above the bar.
     private var listBottomClearance: CGFloat {
-        let pill: CGFloat = food.voiceAvailable ? 56 + Theme.Spacing.s2 + Theme.Spacing.s3 : 0
-        let toast: CGFloat = toasts.current != nil ? 52 + Theme.Spacing.s3 + 48 : 0
-        return pill + toast
+        toasts.current != nil ? 52 + Theme.Spacing.s3 + 48 : 0
     }
 
     private func scrollMealList(_ proxy: ScrollViewProxy) {
@@ -227,30 +226,29 @@ private struct MealRow: View {
     }
 }
 
-/// The Food tab's one primary on iOS 26+ (AC 125): a 56 pt Ember pill,
-/// "Say what you ate", floating above the tab bar.
-struct MicPill: View {
+/// The Food tab's one primary on iOS 26+ (AC 125, redesign v2 F1/F4): an in-content,
+/// full-width 56 pt Ember button, "Say what you ate", with a mic glyph. Not a floating pill.
+struct MicButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Theme.Spacing.s3) {
-                Image(systemName: "mic.fill")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 40, height: 40)
-                    .background(Theme.Colors.onAccent.opacity(0.18), in: Circle())
-                Text("Say what you ate").font(.headline)
-            }
-            .foregroundStyle(Theme.Colors.onAccent)
-            .padding(.leading, Theme.Spacing.s2)
-            .padding(.trailing, Theme.Spacing.s6)
-            .frame(height: 56)
-            .background(Theme.Colors.accent, in: Capsule())
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
-            .contentShape(Capsule())
+            Label("Say what you ate", systemImage: "mic.fill")
+                .labelStyle(MicLabelStyle())
+                .font(.headline)
+                .foregroundStyle(Theme.Colors.onAccent)
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.primaryButton)
+                .cardSurface(Theme.Radius.button, fill: Theme.Colors.accent, float: true)
+                .contentShape(RoundedRectangle.smooth(Theme.Radius.button))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Log a meal by voice")
         .accessibilityInputLabels([Text("Say what you ate"), Text("Log a meal by voice")])
+    }
+}
+
+private struct MicLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Theme.Spacing.s3) { configuration.icon; configuration.title }
     }
 }
 
@@ -271,15 +269,15 @@ struct ProgressLine: View {
     }
 }
 
-/// Full-width 56 pt bgRaised / textPrimary button (Type a meal without the mic).
+/// Full-width 56 pt bgRaised / textPrimary button with card elevation (Type a meal without the mic, F3).
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
             .frame(maxWidth: .infinity, minHeight: Theme.Size.primaryButton)
             .foregroundStyle(Theme.Colors.textPrimary)
-            .background(Theme.Colors.bgRaised, in: .continuous(Theme.Radius.button))
-            .overlay(RoundedRectangle.smooth(Theme.Radius.button).strokeBorder(Theme.Colors.separator, lineWidth: 1))
+            .cardSurface(Theme.Radius.button)
+            .contentShape(RoundedRectangle.smooth(Theme.Radius.button))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

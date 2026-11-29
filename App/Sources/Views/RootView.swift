@@ -59,8 +59,8 @@ struct RootView: View {
         // AC 139: the selected tab is an accentText tint (a tint, not a fill).
         .tint(Theme.Colors.accentText)
         .restDockAccessory()
-        // On Food the toast sits above the mic pill (F9); with a rest running, above the dock too.
-        .overlay { ToastOverlay(lift: (tab == .food && FoodLog.shared.voiceAvailable ? 72 : 0) + dock.toastClearance) }
+        // Toasts sit above the tab bar; with a rest running, above the dock too (the Food mic is in content).
+        .overlay { ToastOverlay(lift: dock.toastClearance) }
         .environment(\.liftNamespace, liftNS)
         .sheet(isPresented: Binding(get: { dock.showFull && dock.isActive && backLog == nil && finishing == nil },
                                     set: { dock.showFull = $0 })) {
