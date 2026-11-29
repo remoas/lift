@@ -43,7 +43,9 @@ struct ActiveWorkoutView: View {
             .navigationTitle(workout.isBackLog
                              ? workout.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
                              : Date().formatted(.dateTime.weekday(.wide)))
-            .navigationBarTitleDisplayMode(.large)
+            // QA nit: at accessibility sizes the large title fell half-collapsed under the
+            // Dynamic Island, so a workout with exercises uses the inline title there.
+            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize && !(session?.groups.isEmpty ?? true) ? .inline : .large)
             .toolbar { toolbar }
             .navigationDestination(item: $detail) { ExerciseDetailView(exercise: $0).liftZoomDestination(.exercise($0.id)) }
         }
