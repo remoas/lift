@@ -27,3 +27,49 @@ struct EndsAboveBottomChrome: ViewModifier {
 extension View {
     func endsAboveBottomChrome() -> some View { modifier(EndsAboveBottomChrome()) }
 }
+
+/// QA B2 (CDO, e153f07): the ONE bottom-chrome rule for every scroll view (Log, Log with
+/// rest, History, workout detail, Finish). It replaces fixed bottom paddings.
+///
+/// - Content margin: `Theme.Spacing.s8` under the last row on top of the system inset, which
+///   already is the tab bar and, on iOS 26.1+, the measured rest accessory (iOS 17–25: the
+///   root's VStack-sibling pill ends the whole tab above itself, so its real height, even
+///   when the pill wraps to two lines, is excluded from the scroll view's frame).
+/// - `endsAboveBottomChrome()`: nothing draws under the glass or the pill.
+/// - Fixtures: `-LiftScrollEnd` opens scrolled to the end, so QA can see that the last
+///   row and Add set stop above the bar.
+struct ClearsBottomChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
+            .endsAboveBottomChrome()
+            .fixtureScrollEnd()
+    }
+}
+
+struct FixtureScrollEnd: ViewModifier {
+    /// True only in DEBUG builds launched with `-LiftScrollEnd`.
+    static var active: Bool {
+        #if DEBUG
+        Fixtures.scrollEnd
+        #else
+        false
+        #endif
+    }
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if FixtureScrollEnd.active, #available(iOS 18.0, *) {
+            content.defaultScrollAnchor(.bottom)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    func clearsBottomChrome() -> some View { modifier(ClearsBottomChrome()) }
+    func fixtureScrollEnd() -> some View { modifier(FixtureScrollEnd()) }
+}

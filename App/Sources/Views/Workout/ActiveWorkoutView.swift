@@ -40,12 +40,12 @@ struct ActiveWorkoutView: View {
                 if let session { content(session) } else { Theme.Colors.bgCanvas }
             }
             .background(Theme.Colors.bgCanvas)
-            .navigationTitle(workout.isBackLog
+            .navigationTitle(axInlineTitle ? "" : (workout.isBackLog
                              ? workout.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-                             : Date().formatted(.dateTime.weekday(.wide)))
+                             : Date().formatted(.dateTime.weekday(.wide))))
             // QA nit: at accessibility sizes the large title fell half-collapsed under the
             // Dynamic Island, so a workout with exercises uses the inline title there.
-            .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize && !(session?.groups.isEmpty ?? true) ? .inline : .large)
+            .navigationBarTitleDisplayMode(axInlineTitle ? .inline : .large)
             .toolbar { toolbar }
             .navigationDestination(item: $detail) { ExerciseDetailView(exercise: $0).liftZoomDestination(.exercise($0.id)) }
         }
@@ -101,6 +101,10 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    /// At accessibility sizes the inline title crowded Finish (QA, SE AX), so the nav bar is
+    /// empty and the weekday moves into the "Sunday · Started …" line under it.
+    private var axInlineTitle: Bool { typeSize.isAccessibilitySize && !(session?.groups.isEmpty ?? true) }
+
     #if DEBUG
     private func applyFixture() {
         guard let frame = Fixtures.requested, let session else { return }
@@ -143,7 +147,7 @@ struct ActiveWorkoutView: View {
                         TimelineView(.periodic(from: .now, by: 15)) { ctx in
                             let minutes = max(0, Int(ctx.date.timeIntervalSince(started) / 60))
                             let clock = started.formatted(date: .omitted, time: .shortened)
-                            Text("Started \(clock) · \(minutes) min")
+                            Text((axInlineTitle ? "\(Date().formatted(.dateTime.weekday(.wide))) · " : "") + "Started \(clock) · \(minutes) min")
                                 .font(Theme.Fonts.caption.monospacedDigit()).foregroundStyle(Theme.Colors.textSecondary)
                                 .accessibilityLabel("Started \(clock), \(minutes) minutes")
                         }
@@ -169,9 +173,8 @@ struct ActiveWorkoutView: View {
             // QA B2: room under the last row so Add set and the last set clear the
             // tab bar and rest accessory, and the current set is scrolled clear of
             // them when the workout opens or moves on (any Dynamic Type size).
-            .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
-            .endsAboveBottomChrome()
-            .onAppear { revealCurrent(session, proxy, animated: false) }
+            .clearsBottomChrome()
+            .onAppear { if !FixtureScrollEnd.active { revealCurrent(session, proxy, animated: false) } }
             .onChange(of: session.currentSet?.id) { _, _ in revealCurrent(session, proxy, animated: true) }
             // Today's rest docks at the root (RestDock, redesign v2); a past workout
             // logged from History sits in a cover over the tabs, so it keeps its own.

@@ -134,6 +134,7 @@ struct FinishView: View {
             .padding(.bottom, shortScreen ? Theme.Spacing.s3 : Theme.Spacing.s6)
         }
         .background(Theme.Colors.bgCanvas)
+        .fixtureScrollEnd()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // QA S9: leaving sets behind reads as such.

@@ -59,6 +59,9 @@ enum Fixtures {
         }
     }
 
+    /// `-LiftScrollEnd`: scroll views open at their end (B2 QA frames).
+    static let scrollEnd: Bool = ProcessInfo.processInfo.arguments.contains("-LiftScrollEnd")
+
     static let requested: String? = {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-LiftFixture"), i + 1 < args.count,

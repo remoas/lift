@@ -107,7 +107,10 @@ struct RestDockBar: View {
                                         Text(next)
                                             .font(Theme.Fonts.secondary)
                                             .foregroundStyle(Theme.Colors.textSecondary)
-                                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                                            // QA: wraps (never "then se…"); the pill grows and the list
+                                            // above it ends higher, since the pill is its sibling.
+                                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                                            .fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                             }
@@ -158,6 +161,7 @@ struct RestDockAccessory: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -173,10 +177,12 @@ struct RestDockAccessory: View {
                                     .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
                                     .foregroundStyle(Theme.Colors.textPrimary)
                                 if placement != .inline, let next = session.restThenLine {
-                                    Text(next)
+                                    // The accessory is one line tall: at accessibility sizes it says
+                                    // "Set 3", never "Rest · then s…" (QA).
+                                    Text(typeSize.isAccessibilitySize ? next.replacingOccurrences(of: "Rest · then ", with: "").capitalizedFirst : next)
                                         .font(.footnote)
                                         .foregroundStyle(Theme.Colors.textSecondary)
-                                        .lineLimit(1)
+                                        .lineLimit(1).minimumScaleFactor(0.6)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -375,4 +381,8 @@ extension View {
     func restDockInset() -> some View { modifier(RestDockInset()) }
     /// Put on the TabView (RootView).
     func restDockAccessory() -> some View { modifier(RestDockAccessoryPlacement()) }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

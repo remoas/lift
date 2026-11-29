@@ -166,17 +166,16 @@ jobs:
         env:
           REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
         run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios18 18
-      - name: Redesign hardening (small phone, Increase Contrast; iOS 26)
+      - name: Redesign hardening (small phone, iOS 26 and 18)
         if: ${{ !cancelled() && inputs.hardening && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 45
         env:
           REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
+          REDESIGN_DEVICE: "iPhone SE (3rd generation),iPhone 16e,iPhone 13 mini"
         run: |
-          REDESIGN_DEVICE="iPhone SE (3rd generation),iPhone 16e,iPhone 13 mini" \
-            scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small
-          REDESIGN_CONTRAST=1 \
-            scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/contrast
+          scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small26
+          scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small18 18
       - name: Clip credit and Acknowledgements screenshots
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 15

@@ -45,23 +45,37 @@ xcrun simctl install "$UDID" "$APP"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT"/scripts/sideload-clip-packs.sh "$UDID" || true
 xcrun simctl privacy "$UDID" grant notifications "$BUNDLE" 2>/dev/null || true
-shoot() { # frame appearance [size] [wait]
+running() { local l; l=$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null || true); [[ "$l" == *"UIKitApplication:$BUNDLE"* ]]; }
+shoot() { # frame appearance [size] [wait] [end]
+  local end="${5:-}" args=(-LiftFixture "$1") name="$1"
+  if [ -n "$end" ]; then args+=(-LiftScrollEnd); name="$1-end"; fi
   xcrun simctl ui "$UDID" appearance "$2"
   xcrun simctl ui "$UDID" content_size "${3:-large}"
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-  xcrun simctl launch "$UDID" "$BUNDLE" -LiftFixture "$1" >/dev/null
+  xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null
   sleep "${4:-3}"
-  xcrun simctl io "$UDID" screenshot "$OUT/$1-$2${3:+-$3}.png" >/dev/null
+  # A frame shot from Springboard means the app died (QA: small History). Say so,
+  # then relaunch once and wait longer.
+  if ! running; then
+    echo "NOT RUNNING after launch: $name $2 ${3:-}" | tee -a "$OUT/not-running.txt"
+    xcrun simctl launch "$UDID" "$BUNDLE" "${args[@]}" >/dev/null || true
+    sleep 7
+  fi
+  xcrun simctl io "$UDID" screenshot "$OUT/$name-$2${3:+-$3}.png" >/dev/null
 }
-# "frame@size" shoots that frame at a content size too (e.g. 03-workout@accessibility-extra-large).
+# "frame@size" shoots that frame at a content size too (e.g. 03-workout@accessibility-extra-large);
+# "frame+end" opens the scroll views at their end (-LiftScrollEnd), "frame+end@size" both.
 for f in "${FRAMES[@]}"; do
-  if [[ "$f" == *@* ]]; then shoot "${f%@*}" light "${f#*@}"; shoot "${f%@*}" dark "${f#*@}"
-  else shoot "$f" light; shoot "$f" dark; fi
+  size=""; end=""
+  [[ "$f" == *@* ]] && { size="${f#*@}"; f="${f%@*}"; }
+  [[ "$f" == *+end ]] && { end=1; f="${f%+end}"; }
+  shoot "$f" light "$size" 3 "$end"; shoot "$f" dark "$size" 3 "$end"
 done
 if [ -z "${REDESIGN_FRAMES:-}" ]; then
   shoot 03-workout light accessibility-extra-large
   shoot 03-workout dark accessibility-extra-large
   shoot 05-set-editor light accessibility-extra-large
 fi
+mkdir -p "$OUT/crash"; cp "$HOME"/Library/Logs/DiagnosticReports/Lift* "$OUT/crash/" 2>/dev/null || true
 xcrun simctl list devices "$UDID" | grep -i iphone | head -1 > "$OUT/device.txt" || true
 ls "$OUT" | wc -l

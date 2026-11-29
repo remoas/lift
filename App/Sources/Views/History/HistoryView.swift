@@ -35,7 +35,7 @@ struct HistoryView: View {
                         .screenMargins()
                         .padding(.top, Theme.Spacing.s2)
                     }
-                    .endsAboveBottomChrome()
+                    .clearsBottomChrome()
                 } else {
                     List {
                         Section {
@@ -60,8 +60,7 @@ struct HistoryView: View {
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     // QA S6/B2: the last row clears the tab bar and rest accessory.
-                    .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
-                    .endsAboveBottomChrome()
+                    .clearsBottomChrome()
                 }
             }
             .background(Theme.Colors.bgCanvas)
@@ -224,7 +223,7 @@ struct WorkoutDetailView: View {
             }
             if !workout.note.isEmpty { Section("Note") { Text(workout.note) } }
         }
-        .endsAboveBottomChrome()
+        .clearsBottomChrome()
         .navigationTitle(HistoryView.title(workout))
         .sheet(item: $editing) { s in
             SetEditorSheet(entry: s, title: s.exercise?.name ?? "", lastTime: nil, noLastText: nil) { _ = LiftStore.save(context) }
