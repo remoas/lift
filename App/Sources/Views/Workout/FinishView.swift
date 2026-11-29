@@ -22,6 +22,9 @@ struct FinishView: View {
     @FocusState private var noteFocused: Bool
     @State private var beaten: [Beaten] = []
     @State private var targetCount = 0
+    /// SE / mini class screens (safe-area height under 745 pt; iPhone 16 is ~760): the
+    /// layout tightens so every target row ends above the pinned Done (QA, SE finish).
+    @State private var shortScreen = false
 
     /// Health is written at Done (nothing is final before that).
     enum HealthLine: Equatable { case idle, ask, willSave, denied, unavailable }
@@ -70,7 +73,7 @@ struct FinishView: View {
                 }
 
                 let bests = beaten.filter(\.isAllTimeBest)
-                if !bests.isEmpty {
+                if !bests.isEmpty, !shortScreen {
                     // AC 150: new bests on accentSoft with accentText, never a second Ember fill.
                     VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
                         Label(bests.count == 1 ? "1 new best" : "\(bests.count) new bests", systemImage: "trophy.fill")
@@ -87,7 +90,7 @@ struct FinishView: View {
                 }
 
                 if !beaten.isEmpty {
-                    section("Targets beaten") {
+                    section(shortScreen && !bests.isEmpty ? "Targets beaten · \(bests.count) new best\(bests.count == 1 ? "" : "s")" : "Targets beaten") {
                         // Redesign v2: one orange on Finish (Done), so no bar here.
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
                             // QA S8 (1b1e3ca): two single lines per row so five targets clear
@@ -109,6 +112,13 @@ struct FinishView: View {
                     }
                 }
 
+                if shortScreen, !noting {
+                    // On a short screen the note link scrolls with the content, so the pinned
+                    // bar is only Done and the targets clear it.
+                    Button("Add a note") { noting = true; noteFocused = true }
+                        .buttonStyle(TextActionStyle(secondary: true))
+                        .padding(.top, Theme.Spacing.s2)
+                }
                 if noting {
                     TextField("Note for this workout", text: Binding(get: { workout.note }, set: { workout.note = $0 }), axis: .vertical)
                         .focused($noteFocused)
@@ -120,15 +130,15 @@ struct FinishView: View {
             }
             .screenMargins()
             // QA S8: a shorter top so five beaten targets clear the pinned Done.
-            .padding(.top, Theme.Spacing.s4)
-            .padding(.bottom, Theme.Spacing.s6)
+            .padding(.top, shortScreen ? Theme.Spacing.s3 : Theme.Spacing.s4)
+            .padding(.bottom, shortScreen ? Theme.Spacing.s3 : Theme.Spacing.s6)
         }
         .background(Theme.Colors.bgCanvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // QA S9: leaving sets behind reads as such.
                 Button(isPending && unlogged > 0 ? "Finish anyway" : "Done", action: done).buttonStyle(PrimaryButtonStyle())
-                if !noting {
+                if !noting, !shortScreen {
                     Button("Add a note") { noting = true; noteFocused = true }.buttonStyle(TextActionStyle(secondary: true))
                 }
             }
@@ -139,6 +149,13 @@ struct FinishView: View {
                 Theme.Colors.bgCanvas
                     .overlay(alignment: .top) { Divider().overlay(Theme.Colors.separator) }
                     .ignoresSafeArea(edges: .bottom)
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { shortScreen = geo.size.height < 745 }
+                    .onChange(of: geo.size.height) { _, h in shortScreen = h < 745 }
             }
         }
         .onAppear(perform: prepare)
@@ -218,7 +235,7 @@ struct FinishView: View {
                 .padding(.horizontal, Theme.Spacing.s4)
                 .cardSurface()
         }
-        .padding(.top, Theme.Spacing.section - Theme.Spacing.s3)
+        .padding(.top, shortScreen ? Theme.Spacing.s2 : Theme.Spacing.section - Theme.Spacing.s3)
     }
 
     private func row<Title: View>(exercise: Exercise? = nil, last: Bool = false, compact: Bool = false, newBest: Bool = false,
