@@ -168,6 +168,7 @@ struct ActiveWorkoutView: View {
             // tab bar and rest accessory, and the current set is scrolled clear of
             // them when the workout opens or moves on (any Dynamic Type size).
             .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
+            .endsAboveBottomChrome()
             .onAppear { revealCurrent(session, proxy, animated: false) }
             .onChange(of: session.currentSet?.id) { _, _ in revealCurrent(session, proxy, animated: true) }
             // Today's rest docks at the root (RestDock, redesign v2); a past workout
@@ -220,6 +221,13 @@ struct ActiveWorkoutView: View {
         guard let id = session.currentSet?.id, session.groups.count > 0 else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(animated ? 450 : 150))
+            // QA nit (AX XL): a minimal scroll left "Started 12:07" half under the
+            // Dynamic Island. At accessibility sizes snap the current exercise's card
+            // to the top first, then make sure its current set is in view.
+            if typeSize.isAccessibilitySize,
+               let ex = session.groups.first(where: { $0.sets.contains { $0.id == id } })?.exercise {
+                proxy.scrollTo(ex.id, anchor: .top)
+            }
             if animated, !reduceMotion {
                 withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(id, anchor: nil) }
             } else {
@@ -232,6 +240,7 @@ struct ActiveWorkoutView: View {
     private func exerciseSection(_ ex: Exercise, sets: [SetEntry], session: WorkoutSession) -> some View {
         Section {
             header(ex, sets: sets, session: session)
+                .id(ex.id)
                 .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s2))
                 .listRowSeparator(.hidden)
                 .listRowBackground(CardSegment(position: .top))

@@ -31,6 +31,11 @@ struct FinishView: View {
         var detail: String {
             [lastTop.map { "Last time \($0)" }, isAllTimeBest ? "New best" : nil].compactMap { $0 }.joined(separator: " · ")
         }
+        /// "180 lb × 9 · last time 180 lb × 8" (the result never splits).
+        var compactDetail: String {
+            let result = best.replacingOccurrences(of: " ", with: "\u{00A0}")
+            return [result, lastTop.map { "last time \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        }
         let id: UUID
         let exercise: Exercise
         let best: String
@@ -85,13 +90,15 @@ struct FinishView: View {
                     section("Targets beaten") {
                         // Redesign v2: one orange on Finish (Done), so no bar here.
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
-                            row(exercise: b.exercise, last: i == beaten.count - 1) {
-                                // QA S8: one Text so "Press," never sits alone on a line.
-                                // QA S8: name on its own line; the result leads the detail and never splits.
+                            // QA S8 (1b1e3ca): two single lines per row so five targets clear
+                            // Done: the name, then "180 lb × 9 · last time 180 lb × 8". A new
+                            // best swaps the tick for a trophy glyph (accentText, not a fill).
+                            row(exercise: b.exercise, last: i == beaten.count - 1, compact: true,
+                                newBest: b.isAllTimeBest) {
                                 Text(b.exercise.name)
                                     .font(.body)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } detail: { b.best.replacingOccurrences(of: " ", with: "\u{00A0}") + " · " + b.detail }
+                                    .lineLimit(1).minimumScaleFactor(0.85)
+                            } detail: { b.compactDetail }
                         }
                     }
                 }
@@ -112,7 +119,8 @@ struct FinishView: View {
                 }
             }
             .screenMargins()
-            .padding(.top, Theme.Spacing.s7)
+            // QA S8: a shorter top so five beaten targets clear the pinned Done.
+            .padding(.top, Theme.Spacing.s4)
             .padding(.bottom, Theme.Spacing.s6)
         }
         .background(Theme.Colors.bgCanvas)
@@ -213,7 +221,8 @@ struct FinishView: View {
         .padding(.top, Theme.Spacing.section - Theme.Spacing.s3)
     }
 
-    private func row<Title: View>(exercise: Exercise? = nil, last: Bool = false, @ViewBuilder title: () -> Title, detail: () -> String) -> some View {
+    private func row<Title: View>(exercise: Exercise? = nil, last: Bool = false, compact: Bool = false, newBest: Bool = false,
+                                  @ViewBuilder title: () -> Title, detail: () -> String) -> some View {
         HStack(spacing: Theme.Spacing.s3) {
             if let exercise {
                 ExerciseThumb(mediaRef: exercise.mediaRef, primary: exercise.primaryMuscles, side: Theme.Size.thumbSmall)
@@ -221,17 +230,18 @@ struct FinishView: View {
             VStack(alignment: .leading, spacing: 2) {
                 title().foregroundStyle(Theme.Colors.textPrimary)
                 Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                    .lineLimit(compact ? 1 : nil).minimumScaleFactor(compact ? 0.85 : 1)
             }
             if exercise != nil {
                 Spacer(minLength: 0)
                 // AC 150: Targets with thumbnail, result and tick.
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: newBest ? "trophy.circle.fill" : "checkmark.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(Theme.Colors.textPrimary)
-                    .accessibilityLabel("Target beaten")
+                    .foregroundStyle(newBest ? Theme.Colors.accentText : Theme.Colors.textPrimary)
+                    .accessibilityLabel(newBest ? "Target beaten, new best" : "Target beaten")
             }
         }
-        .padding(.vertical, Theme.Spacing.s3)
+        .padding(.vertical, compact ? Theme.Spacing.s2 : Theme.Spacing.s3)
         .frame(maxWidth: .infinity, minHeight: Theme.Size.setRow, alignment: .leading)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5) } }
     }

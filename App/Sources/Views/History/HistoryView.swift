@@ -35,6 +35,7 @@ struct HistoryView: View {
                         .screenMargins()
                         .padding(.top, Theme.Spacing.s2)
                     }
+                    .endsAboveBottomChrome()
                 } else {
                     List {
                         Section {
@@ -60,6 +61,7 @@ struct HistoryView: View {
                     .scrollContentBackground(.hidden)
                     // QA S6/B2: the last row clears the tab bar and rest accessory.
                     .contentMargins(.bottom, Theme.Spacing.s8, for: .scrollContent)
+                    .endsAboveBottomChrome()
                 }
             }
             .background(Theme.Colors.bgCanvas)
@@ -113,7 +115,8 @@ struct HistoryView: View {
         let names = w.groups.map(\.exercise.name)
         guard !names.isEmpty else { return "Workout" }
         let lead = names.prefix(2).joined(separator: ", ")
-        return names.count > 2 ? "\(lead) + \(names.count - 2) more" : lead
+        // QA S6 nit: "+ n more" is glued together so it never ellipsizes or splits.
+        return names.count > 2 ? "\(lead)\u{00A0}+\u{00A0}\(names.count - 2)\u{00A0}more" : lead
     }
 
     /// Old routine names stay; quick-log workouts are named by what was done.
@@ -221,6 +224,7 @@ struct WorkoutDetailView: View {
             }
             if !workout.note.isEmpty { Section("Note") { Text(workout.note) } }
         }
+        .endsAboveBottomChrome()
         .navigationTitle(HistoryView.title(workout))
         .sheet(item: $editing) { s in
             SetEditorSheet(entry: s, title: s.exercise?.name ?? "", lastTime: nil, noLastText: nil) { _ = LiftStore.save(context) }

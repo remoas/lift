@@ -67,9 +67,12 @@ struct SetEditorSheet: View {
     @ViewBuilder
     private func stepperRow<V: View>(minus: StepperCircle, plus: StepperCircle, @ViewBuilder value: () -> V) -> some View {
         if ax {
+            // QA S12 (1b1e3ca): the pair sits together, centred under the value,
+            // so it reads as stacked rather than as − / + flanking the number.
             VStack(spacing: Theme.Spacing.s3) {
                 value().frame(maxWidth: .infinity)
-                HStack { minus; Spacer(); plus }
+                HStack(spacing: Theme.Spacing.s6) { minus; plus }
+                    .frame(maxWidth: .infinity)
             }
         } else {
             HStack { minus; Spacer(); value(); Spacer(); plus }
