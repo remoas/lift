@@ -14,6 +14,18 @@ on:
         description: "Include the iCloud (CloudKit) entitlement. Needs container iCloud.com.benspink.lift registered on the App ID; off = local-only build"
         type: boolean
         default: true
+      archive:
+        description: "Archive and export the app (off = only the packs job)"
+        type: boolean
+        default: true
+      packs:
+        description: "Apple-hosted clip packs: verify the 131 Grok MP4s against packs/SHA256SUMS, package with ba-package, list ASC state"
+        type: boolean
+        default: false
+      packs_upload:
+        description: "Also upload the packed .aar files to App Store Connect (Ben approved, 29 Nov 2026 7:39 AM AST: internal testing only)"
+        type: boolean
+        default: false
       upload:
         description: "Upload the IPA to App Store Connect (needs Ben's yes for this build). Off = archive + export only"
         type: boolean
@@ -25,7 +37,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   archive:
-    if: github.repository == 'remoas/lift' && github.actor == 'remoas'
+    if: github.repository == 'remoas/lift' && github.actor == 'remoas' && inputs.archive
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -139,4 +151,70 @@ jobs:
         with:
           name: testflight-logs
           path: tf-logs/
+          if-no-files-found: ignore
+  packs:
+    if: github.repository == 'remoas/lift' && github.actor == 'remoas' && inputs.packs
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_ID: "6839677746"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          mkdir -p tf-logs build/packs
+      - name: Grok clips are byte-identical to the verified originals
+        run: |
+          cd packs
+          shasum -a 256 -c SHA256SUMS | tee ../tf-logs/packs-sha256.log | grep -vc ': OK$' || true
+          [ "$(grep -c ': OK$' ../tf-logs/packs-sha256.log)" = "131" ] || { echo "sha256 mismatch"; exit 1; }
+          echo "131/131 OK"
+      - name: Package (xcrun ba-package)
+        run: |
+          for p in form-clips-core form-clips-library; do
+            (cd packs/$p && xcrun ba-package Manifest.json -o ../../build/packs/$p.aar) 2>&1 | tee -a tf-logs/ba-package.log
+          done
+          ls -la build/packs | tee tf-logs/packs-ls.txt
+      - name: Unpack and compare (best effort)
+        continue-on-error: true
+        run: |
+          for p in form-clips-core form-clips-library; do
+            rm -rf /tmp/x-$p && mkdir /tmp/x-$p && aa extract -i build/packs/$p.aar -d /tmp/x-$p 2>&1 | tail -3
+            (cd /tmp/x-$p && find . -name '*.mp4' | wc -l)
+            (cd /tmp/x-$p && find . -name '*.mp4' -exec shasum -a 256 {} + | awk '{print $1}' | sort) > /tmp/got-$p.txt
+            (cd packs && grep " $p/" SHA256SUMS | awk '{print $1}' | sort) > /tmp/want-$p.txt
+            diff -q /tmp/want-$p.txt /tmp/got-$p.txt && echo "$p: archive contents identical" | tee -a tf-logs/aar-compare.log
+          done
+      - name: API key and ASC state
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          KEY=~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          printf %s "${{ secrets.ASC_KEY_P8_B64 }}" | base64 --decode > "$KEY"; chmod 600 "$KEY"
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+          pip3 install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || pip3 install --quiet pyjwt cryptography
+          ASC_KEY_PATH=$KEY python3 scripts/asc_packs.py info "$APP_ID" 2>&1 | tee tf-logs/asc-info.log
+      - name: Upload packs to App Store Connect (internal testing)
+        if: ${{ inputs.packs_upload }}
+        run: |
+          set -o pipefail
+          python3 scripts/asc_packs.py upload "$APP_ID" form-clips-core build/packs/form-clips-core.aar 60 2>&1 | tee tf-logs/asc-upload-core.log
+          python3 scripts/asc_packs.py upload "$APP_ID" form-clips-library build/packs/form-clips-library.aar 90 2>&1 | tee tf-logs/asc-upload-library.log
+      - name: State after
+        if: ${{ always() && inputs.packs_upload }}
+        run: python3 scripts/asc_packs.py info "$APP_ID" 2>&1 | tee tf-logs/asc-info-after.log
+      - name: Remove key
+        if: always()
+        run: rm -rf ~/.appstoreconnect
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packs-logs
+          path: |
+            tf-logs/
+            build/packs/*.aar
           if-no-files-found: ignore

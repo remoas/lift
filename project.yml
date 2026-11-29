@@ -47,6 +47,8 @@ targets:
         embed: true
       - target: LiftWidgets
         embed: true
+      - target: LiftPackDownloader
+        embed: true
       - sdk: ActivityKit.framework
     entitlements:
       path: App/Lift.entitlements
@@ -56,6 +58,7 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.benspink.lift]
         com.apple.developer.icloud-services: [CloudKit]
         aps-environment: development
+        com.apple.security.application-groups: [group.com.benspink.lift]
     info:
       path: App/Info.plist
       properties:
@@ -75,6 +78,10 @@ targets:
         NSMicrophoneUsageDescription: Lift listens when you tap the mic so you can log a meal by speaking. What you say stays on your iPhone.
         NSSpeechRecognitionUsageDescription: Lift turns what you say into text on your iPhone to log a meal.
         ITSAppUsesNonExemptEncryption: false
+        # Apple-hosted managed Background Assets (the Grok form-clip packs); no other BA keys.
+        BAAppGroupID: group.com.benspink.lift
+        BAHasManagedAssetPacks: true
+        BAUsesAppleHosting: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.benspink.lift
@@ -118,6 +125,38 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
         INFOPLIST_KEY_CFBundleDisplayName: Lift
+  LiftPackDownloader:
+    # Apple-Hosted, Managed Background Download extension (the template's default system
+    # implementation). Same minimum as the app; the type is @available(iOS 26) because the
+    # extension point only exists there, so older systems never launch it.
+    type: extensionkit-extension
+    platform: iOS
+    sources:
+      - path: extensions/LiftPackDownloader
+        excludes: ["*.entitlements"]
+    dependencies:
+      - sdk: BackgroundAssets.framework
+        weak: true
+      - sdk: StoreKit.framework
+        weak: true
+    entitlements:
+      path: extensions/LiftPackDownloader/LiftPackDownloader.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.benspink.lift]
+    info:
+      path: extensions/LiftPackDownloader/Info.plist
+      properties:
+        CFBundleDisplayName: Lift Packs
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.background-asset-downloader-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.benspink.lift.packs
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
   LiftWatch:
     # Single-target watchOS app, embedded in the iPhone app. Talks to the
     # phone over WatchConnectivity; the phone's SwiftData store is the database.

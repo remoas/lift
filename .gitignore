@@ -27,3 +27,5 @@ __pycache__/
 Watch/Info.plist
 Watch/LiftWatch.entitlements
 Widgets/Info.plist
+extensions/LiftPackDownloader/Info.plist
+extensions/LiftPackDownloader/LiftPackDownloader.entitlements

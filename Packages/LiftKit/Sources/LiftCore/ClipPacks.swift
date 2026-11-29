@@ -50,8 +50,15 @@ public enum ClipPacks {
 
 
 extension MediaPolicy {
-    /// Off until Apple-hosted packs are uploaded to App Store Connect.
-    /// When on, iOS 26 uses `ManagedPackClips` / `AssetPackManager`.
+    /// On in Release (TestFlight internal) now that the packs are hosted in App Store
+    /// Connect; off in DEBUG, which sideloads them (`LocalPackClips`) so CI screenshots
+    /// and tests are unchanged. When on, iOS 26 uses `ManagedPackClips` / `AssetPackManager`.
     /// See design/redesign-v2/apple-hosted-packs-setup.md.
-    public static var appleHostedPacks = false
+    public static var appleHostedPacks: Bool = {
+        #if DEBUG
+        return false
+        #else
+        return true
+        #endif
+    }()
 }
