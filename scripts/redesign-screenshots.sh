@@ -22,13 +22,24 @@ rs.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
 print(rs[-1]['identifier'] if rs else '')")
   [ -n "$RT" ] || { echo "No iOS $MAJOR runtime"; exit 0; }
 fi
-UDID=$(xcrun simctl create lift-redesign "iPhone 16" $RT)
+# Phase 9 hardening: REDESIGN_DEVICE picks a smaller phone (first available of a
+# comma-separated list), REDESIGN_CONTRAST=1 turns Increase Contrast on.
+DEVICE="iPhone 16"
+if [ -n "${REDESIGN_DEVICE:-}" ]; then
+  IFS=',' read -r -a CANDIDATES <<< "$REDESIGN_DEVICE"
+  for c in "${CANDIDATES[@]}"; do
+    if xcrun simctl list devicetypes | grep -qF "$c ("; then DEVICE="$c"; break; fi
+  done
+fi
+echo "Redesign device: $DEVICE"
+UDID=$(xcrun simctl create lift-redesign "$DEVICE" $RT)
 trap 'xcrun simctl delete "$UDID" >/dev/null 2>&1 || true' EXIT
 xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b
 xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true || true
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
 xcrun simctl spawn "$UDID" defaults write com.apple.Preferences KeyboardContinuousPathEnabled -bool false || true
+if [ "${REDESIGN_CONTRAST:-}" = 1 ]; then xcrun simctl ui "$UDID" increase_contrast enabled || true; fi
 xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 xcrun simctl install "$UDID" "$APP"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

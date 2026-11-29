@@ -190,6 +190,7 @@ struct CardSurface: ViewModifier {
     let fill: Color
     var float = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle.smooth(radius)
@@ -209,6 +210,13 @@ struct CardSurface: ViewModifier {
                     shape.fill(fill)
                         .shadow(color: warmBlack.opacity(0.05), radius: 1, y: 1)
                         .shadow(color: warmBlack.opacity(0.10), radius: 12, y: 8)
+                }
+            }
+            .overlay {
+                // Phase 0 / 9: with Increase Contrast a card gets a real 1 pt hairline,
+                // since a soft shadow or a 6% highlight no longer separates it (non-text ≥ 3:1).
+                if contrast == .increased {
+                    shape.strokeBorder(Theme.Colors.textTertiary, lineWidth: 1)
                 }
             }
     }
