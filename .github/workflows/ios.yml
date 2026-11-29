@@ -16,6 +16,42 @@ on:
         description: "Run the iPhone UI tests (the watch build, counter tests and watch screenshots always run)"
         type: boolean
         default: true
+      xcode:
+        description: "Xcode major version (26 has the iOS 26 SDK the voice food log needs; same as testflight.yml)"
+        type: string
+        default: "26"
+      test_ios:
+        description: "iOS simulator major version for the UI tests (empty = Xcode's newest)"
+        type: string
+        default: "18"
+      food_screenshots:
+        description: "Capture the food log frames (iOS 26 light, dark) and the real voice gate on iOS 18 and 26"
+        type: boolean
+        default: true
+      extras:
+        description: "Watch and Live Activity screenshots and the Live Activity behaviour recording"
+        type: boolean
+        default: true
+      redesign:
+        description: "Redesign v2 review frames (iOS 26 light, dark, AX3; and iOS 18)"
+        type: boolean
+        default: false
+      credit:
+        description: "Clip-viewer Grok credit and Settings Acknowledgements (light, dark)"
+        type: boolean
+        default: false
+      watch_screens:
+        description: "Watch screenshots only (without the other extras)"
+        type: boolean
+        default: false
+      hardening:
+        description: "Phase 9: the redesign frames on a small phone (SE / 16e) and with Increase Contrast"
+        type: boolean
+        default: false
+      redesign_frames:
+        description: "Redesign frames to shoot, space-separated (empty = the phase 1-3 set plus AX3)"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -27,11 +63,11 @@ jobs:
     timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 16
+      - name: Select Xcode ${{ inputs.xcode || '26' }}
         timeout-minutes: 8
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_${{ inputs.xcode || '26' }}*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
           mkdir -p review-logs screenshots-review
@@ -60,15 +96,28 @@ jobs:
           grep -cE "warning:" review-logs/watch-build.log || true
           /usr/libexec/PlistBuddy -c Print build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist | tee review-logs/watch-info.txt
       - name: Watch screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && (inputs.extras || inputs.watch_screens) && hashFiles('build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 30
+        env:
+          # watch_screens alone: the redesign v2 phase 7 set (AC 159), not all 20 frames.
+          WATCH_FRAMES: ${{ (inputs.watch_screens && !inputs.extras) && 'w02-exercise w05-first-time w06-rest w07-rest-up w08-target-hit w11-always-on w19-crown-focus w20-after-miss w21-new-best-aod w22-custom-exercise' || '' }}
         run: scripts/watch-screenshots.sh build/dd/Build/Products/Debug-watchsimulator/LiftWatch.app screenshots-review/watch
       - name: Build and UI-test (iPhone 16 simulator, unsigned)
         if: ${{ inputs.ios_tests }}
+        timeout-minutes: 35
         run: |
           set -o pipefail
-          UDID=$(xcrun simctl create lift-ci "iPhone 16")
+          RT=""
+          if [ -n "${{ inputs.test_ios }}" ]; then
+            RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          rs=[r for r in json.load(sys.stdin)['runtimes'] if r.get('isAvailable') and r['platform']=='iOS' and r['version'].split('.')[0]=='${{ inputs.test_ios }}']
+          rs.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
+          print(rs[-1]['identifier'] if rs else '')")
+          fi
+          echo "UI test runtime: ${RT:-default}" | tee review-logs/ui-test-runtime.txt
+          UDID=$(xcrun simctl create lift-ci "iPhone 16" $RT)
           echo "$UDID" > review-logs/sim-udid.txt
           xcodebuild -project Lift.xcodeproj -scheme Lift -configuration Debug \
             -destination "id=$UDID" -derivedDataPath build/dd \
@@ -84,21 +133,53 @@ jobs:
           test -s review-logs/embedded-widgets.txt
           xcrun simctl delete "$UDID" || true
       - name: Live Activity screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         run: scripts/liveactivity-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/liveactivity
       - name: Live Activity log-from-lock and bodyweight screenshots
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         run: scripts/la-bodyweight-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/la-bodyweight
       - name: Live Activity behaviour (recording + log)
-        if: ${{ !cancelled() && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         timeout-minutes: 14
         run: scripts/liveactivity-behaviour.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/liveactivity/behaviour
+      - name: Food log screenshots
+        if: ${{ !cancelled() && inputs.food_screenshots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: scripts/food-log-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/food-log
       - name: Screenshots
         if: ${{ !cancelled() && inputs.screenshots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review
+      - name: Redesign v2 screenshots (iOS 26)
+        if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 20
+        env:
+          REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
+        run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios26
+      - name: Redesign v2 screenshots (iOS 18)
+        if: ${{ !cancelled() && inputs.redesign && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
+        run: scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/ios18 18
+      - name: Redesign hardening (small phone, iOS 26 and 18)
+        if: ${{ !cancelled() && inputs.hardening && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          REDESIGN_FRAMES: ${{ inputs.redesign_frames }}
+          REDESIGN_DEVICE: "iPhone SE (3rd generation),iPhone 16e,iPhone 13 mini"
+        run: |
+          scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small26
+          scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small18 18
+      - name: Clip credit and Acknowledgements screenshots
+        if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 15
+        run: scripts/credit-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/credit
       - name: Screen recordings
         if: ${{ !cancelled() && inputs.recordings && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/recordings.sh screenshots-review/recordings review-logs/recordings.log

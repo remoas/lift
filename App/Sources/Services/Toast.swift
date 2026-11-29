@@ -64,8 +64,9 @@ final class ToastCenter {
 
 struct ToastOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(ToastCenter.self) private var toasts
+    /// Extra room above a floating control (the Food tab's mic pill).
+    var lift: CGFloat = 0
 
     var body: some View {
         VStack {
@@ -74,25 +75,28 @@ struct ToastOverlay: View {
                 HStack(spacing: Theme.Spacing.s3) {
                     Text(toast.message)
                         .font(.subheadline.weight(.medium).monospacedDigit())
-                        .foregroundStyle(Theme.Colors.bgCanvas)
+                        .foregroundStyle(Theme.Colors.toastInk)
                         .lineLimit(2)
                     Spacer(minLength: 0)
                     if toast.undo != nil {
                         Button(toast.actionLabel) { toasts.performUndo() }
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.Colors.accent)
-                            .brightness(colorScheme == .dark ? -0.1 : 0.15)
+                            // Always #FF8A3D on the dark toast (≥ 7:1). Dynamic accent
+                            // is 2.84:1 when the toast inverts in dark mode (QA B3).
+                            .foregroundStyle(Theme.Colors.accentOnDark)
                             .frame(minWidth: Theme.Size.hit, minHeight: Theme.Size.hit)
                             .padding(.horizontal, Theme.Spacing.s1)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(toast.actionLabel)
                     }
                 }
                 // Spec §3.4: textPrimary fill, radius 14, 52 pt tall.
                 .padding(.leading, Theme.Spacing.s4)
                 .padding(.trailing, Theme.Spacing.s1)
                 .frame(minHeight: 52)
-                .background(Theme.Colors.textPrimary, in: .continuous(Theme.Radius.button))
+                .background(Theme.Colors.toastFill, in: .continuous(Theme.Radius.button))
                 .padding(.horizontal, Theme.Spacing.s3)
-                .padding(.bottom, 96)
+                .padding(.bottom, 96 + lift)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .gesture(DragGesture().onEnded { if $0.translation.height > 20 { toasts.dismiss() } })
             }

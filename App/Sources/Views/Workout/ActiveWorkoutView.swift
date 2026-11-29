@@ -40,10 +40,12 @@ struct ActiveWorkoutView: View {
                 if let session { content(session) } else { Theme.Colors.bgCanvas }
             }
             .background(Theme.Colors.bgCanvas)
-            .navigationTitle(workout.isBackLog
+            .navigationTitle(axInlineTitle ? "" : (workout.isBackLog
                              ? workout.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-                             : Date().formatted(.dateTime.weekday(.wide)))
-            .navigationBarTitleDisplayMode(.large)
+                             : Date().formatted(.dateTime.weekday(.wide))))
+            // QA nit: at accessibility sizes the large title fell half-collapsed under the
+            // Dynamic Island, so a workout with exercises uses the inline title there.
+            .navigationBarTitleDisplayMode(axInlineTitle ? .inline : .large)
             .toolbar { toolbar }
             .navigationDestination(item: $detail) { ExerciseDetailView(exercise: $0).liftZoomDestination(.exercise($0.id)) }
         }
@@ -53,6 +55,7 @@ struct ActiveWorkoutView: View {
         }
         .onAppear {
             if session == nil { session = WorkoutSession(workout: workout, context: context, settings: settings) }
+            if let session, !workout.isBackLog { RestDock.shared.session = session }
             if let session {
                 RestActivityController.shared.logHandler = { session.logFromActivity($0) }
                 RestActivityController.shared.sync()
@@ -98,14 +101,21 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    /// At accessibility sizes the inline title crowded Finish (QA, SE AX), so the nav bar is
+    /// empty and the weekday moves into the "Sunday · Started …" line under it.
+    private var axInlineTitle: Bool { typeSize.isAccessibilitySize && !(session?.groups.isEmpty ?? true) }
+
     #if DEBUG
     private func applyFixture() {
         guard let frame = Fixtures.requested, let session else { return }
         let lastDone = workout.groups.flatMap(\.sets).last { $0.isDone }
         switch frame {
-        case "04-rest": if let lastDone { session.startRest(after: lastDone) }
+        case "04-rest", "04c-rest-food": if let lastDone { session.startRest(after: lastDone) }
+        case "04b-rest-full":
+            if let lastDone { session.startRest(after: lastDone) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { RestDock.shared.open() }
         case "05-set-editor": editing = session.currentSet
-        case "05b-set-editor-bodyweight", "05c-set-editor-add-weight": editing = session.currentSet
+        case "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "05d-set-editor-heavy": editing = session.currentSet
         case "06-pr-banner": if let lastDone { session.refreshBests(); session.debugShowBanner(for: lastDone) }
         case "19-reorder": showEditToday = true
         default: break
@@ -116,41 +126,30 @@ struct ActiveWorkoutView: View {
     // MARK: Content
 
     private func content(_ session: WorkoutSession) -> some View {
+        ScrollViewReader { proxy in
         ZStack(alignment: .top) {
             List {
                 if session.groups.isEmpty {
                     Section {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
-                            if cloud.isRestoring {
-                                VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
-                                    Text("Bringing your workouts over from iCloud. You can log now; anything you log is kept.")
-                                    IndeterminateLine()
-                                }
-                                .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                            } else if cloud.restoreFailed {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("Couldn't reach iCloud. Your workouts will come over when you're back online.")
-                                        .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                                    Button("Try again") { cloud.retry() }.buttonStyle(TextActionStyle())
-                                }
-                            }
-                            Text("Log what you lift. Lift remembers it for next time.")
-                                .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        if workout.isBackLog {
                             Button("Add exercise") { picker = .add }.buttonStyle(PrimaryButtonStyle())
+                                .padding(.top, Theme.Spacing.s3)
+                        } else {
+                            // Redesign v2 AC 143: week strip, last session, recents.
+                            LogHome(session: session, onAdd: { picker = .add })
                         }
-                        .padding(.top, Theme.Spacing.s3)
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
                 } else if !workout.isBackLog, let started = session.startedClock {
                     Section {
-                        // "18 min", tucked under the title (QA quick-log 18).
+                        // "Started 6:42 · 18 min", tucked under the title (QA quick-log 18, redesign v2).
                         TimelineView(.periodic(from: .now, by: 15)) { ctx in
                             let minutes = max(0, Int(ctx.date.timeIntervalSince(started) / 60))
-                            Text("\(minutes) min")
+                            let clock = started.formatted(date: .omitted, time: .shortened)
+                            Text((axInlineTitle ? "\(Date().formatted(.dateTime.weekday(.wide))) · " : "") + "Started \(clock) · \(minutes) min")
                                 .font(Theme.Fonts.caption.monospacedDigit()).foregroundStyle(Theme.Colors.textSecondary)
-                                .accessibilityLabel("Elapsed, \(minutes) minutes")
+                                .accessibilityLabel("Started \(clock), \(minutes) minutes")
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s5, bottom: 0, trailing: Theme.Spacing.s5))
                     }
@@ -163,7 +162,7 @@ struct ActiveWorkoutView: View {
                 }
                 if !session.groups.isEmpty {
                     Section {
-                        Button("Add exercise") { picker = .add }.buttonStyle(TextActionStyle())
+                        Button("Add exercise") { picker = .add }.buttonStyle(TextActionStyle(neutral: true))
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
@@ -171,14 +170,23 @@ struct ActiveWorkoutView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            // QA B2: room under the last row so Add set and the last set clear the
+            // tab bar and rest accessory, and the current set is scrolled clear of
+            // them when the workout opens or moves on (any Dynamic Type size).
+            .clearsBottomChrome()
+            .onAppear { if !FixtureScrollEnd.active { revealCurrent(session, proxy, animated: false) } }
+            .onChange(of: session.currentSet?.id) { _, _ in revealCurrent(session, proxy, animated: true) }
+            // Today's rest docks at the root (RestDock, redesign v2); a past workout
+            // logged from History sits in a cover over the tabs, so it keeps its own.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                RestBarView(countdown: session.rest, nextText: session.restNextText, doneText: session.restDoneText,
-                            caption: session.restCaption,
-                            onAdjust: { session.adjustRest(by: $0) }, onSkip: { session.skipRest(toasts: toasts) })
-                    .opacity(session.rest == nil && session.restDoneText == nil ? 0 : 1)
-                    .frame(height: session.rest == nil && session.restDoneText == nil ? 0 : nil)
-                    .animation(reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner, value: session.rest == nil)
+                if workout.isBackLog, session.rest != nil || session.restDoneText != nil {
+                    RestDockBar(session: session, opensFull: false)
+                        .padding(.horizontal, Theme.Spacing.s3)
+                        .padding(.bottom, Theme.Spacing.s2)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .animation(workout.isBackLog ? (reduceMotion ? Theme.Motion.crossfade : Theme.Motion.springBanner) : nil, value: session.rest == nil)
             .overlay(alignment: .top) {
                 // Floats under the nav; the rows never move (AC 59).
                 if let banner = shownBanner {
@@ -204,9 +212,30 @@ struct ActiveWorkoutView: View {
                 bannerLanded = true
                 bannerCopyIn = true
             }
+            Task { await MediaStore.prefetch(exercises: session.groups.map(\.exercise)) }
         }
         .onChange(of: session.saveError) { _, err in
             if let err { toasts.show(err); session.saveError = nil }
+        }
+        }
+    }
+
+    /// Minimal scroll (nil anchor) so the current set sits inside the safe area,
+    /// which includes the tab bar and the rest accessory; no jump if it already does.
+    private func revealCurrent(_ session: WorkoutSession, _ proxy: ScrollViewProxy, animated: Bool) {
+        guard let id = session.currentSet?.id, session.groups.count > 0 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(animated ? 450 : 150))
+            // QA nit (AX XL): a minimal scroll left "Started 12:07" half under the
+            // Dynamic Island. At accessibility sizes put the current set at the bottom
+            // of the visible list instead, so the rows above it fill the screen and
+            // the Started line scrolls fully away rather than stopping under the Island.
+            let anchor: UnitPoint? = typeSize.isAccessibilitySize ? .bottom : nil
+            if animated, !reduceMotion {
+                withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(id, anchor: anchor) }
+            } else {
+                proxy.scrollTo(id, anchor: anchor)
+            }
         }
     }
 
@@ -214,7 +243,9 @@ struct ActiveWorkoutView: View {
     private func exerciseSection(_ ex: Exercise, sets: [SetEntry], session: WorkoutSession) -> some View {
         Section {
             header(ex, sets: sets, session: session)
+                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s2))
                 .listRowSeparator(.hidden)
+                .listRowBackground(CardSegment(position: .top))
                 .swipeActions(edge: .trailing) {
                     Button("Remove", role: .destructive) { session.remove(ex, toasts: toasts) }
                 }
@@ -223,9 +254,11 @@ struct ActiveWorkoutView: View {
                 SetRowView(model: model, onValue: { editing = set }, onTick: {
                     if session.tick(set) == .needsEditor { editing = set }
                 })
-                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s3, bottom: 0, trailing: Theme.Spacing.s3))
+                // Inside the card (16 from the screen edge), the current set's pill keeps 4 pt clear.
+                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s5, bottom: 0, trailing: Theme.Spacing.s5))
+                .alignmentGuide(.listRowSeparatorTrailing) { $0.width - Theme.Spacing.s3 }
                 .listRowSeparatorTint(Theme.Colors.separator)
-                .listRowBackground(Theme.Colors.bgCanvas)
+                .listRowBackground(CardSegment(position: .middle))
                 .swipeActions(edge: .trailing) {
                     Button("Delete", role: .destructive) { session.deleteSet(set, toasts: toasts) }
                 }
@@ -238,26 +271,42 @@ struct ActiveWorkoutView: View {
             }
             Button("Add set") { session.addSet(to: ex) }
                 .buttonStyle(TextActionStyle(secondary: true))
+                .padding(.bottom, Theme.Spacing.s3)
+                .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s4))
                 .listRowSeparator(.hidden)
-                .listRowBackground(Theme.Colors.bgCanvas)
+                .listRowBackground(CardSegment(position: .bottom))
         }
     }
 
-    /// Typographic block (quick-log §2): name + •••, the Last line, the Beat it line.
+    /// Card header (redesign v2): 52 pt thumbnail, name + •••, the Last line,
+    /// then a neutral Beat it chip. No bar here: orange is the current set's.
     private func header(_ ex: Exercise, sets: [SetEntry], session: WorkoutSession) -> some View {
         let rest = sets.first?.restSeconds ?? 120
         let beat = session.beatIt(for: ex)
-        let isCurrent = session.barExercise === ex
         let hit = session.targetHit(for: ex)
-        return VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
-            HStack {
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s3) {
+            HStack(alignment: .top, spacing: Theme.Spacing.s3) {
                 Button { detail = ex } label: {
-                    Text(ex.name).font(.headline).foregroundStyle(Theme.Colors.textPrimary)
-                        .liftZoomSource(.exercise(ex.id))
+                    HStack(alignment: .top, spacing: Theme.Spacing.s3) {
+                        ExerciseThumb(mediaRef: ex.mediaRef, primary: ex.primaryMuscles, side: Theme.Size.thumbLarge)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ex.name).font(.headline).foregroundStyle(Theme.Colors.textPrimary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !beat.last.isEmpty {
+                                Text(lastLine(beat, unit: session.unit(for: ex), kind: ex.loadKind))
+                                    .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                    .liftZoomSource(.exercise(ex.id), radius: Theme.Radius.thumb(Theme.Size.thumbLarge))
                 }
                 .buttonStyle(.plain)
                 .onLongPressGesture { showEditToday = true }
-                Spacer()
+                Spacer(minLength: 0)
                 Menu {
                     Button("Swap") { picker = .swap(ex) }
                     Button("Add set") { session.addSet(to: ex) }
@@ -271,23 +320,18 @@ struct ActiveWorkoutView: View {
                 }
                 .accessibilityLabel("\(ex.name) options")
             }
-            if !beat.last.isEmpty {
-                Text(lastLine(beat, unit: session.unit(for: ex), kind: ex.loadKind))
-                    .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            targetLine(beat, ex: ex, unit: session.unit(for: ex), isCurrent: isCurrent, hit: hit)
+            targetLine(beat, ex: ex, unit: session.unit(for: ex), hit: hit)
             if repGoalFor == ex.id {
                 HStack {
                     Stepper("Rep goal \(ex.repGoal)", value: Binding(get: { ex.repGoal }, set: { session.setRepGoal(for: ex, $0) }), in: 3...30)
                         .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                    Button("Done") { repGoalFor = nil }.buttonStyle(TextActionStyle()).padding(.leading, Theme.Spacing.s3)
+                    Button("Done") { repGoalFor = nil }.buttonStyle(TextActionStyle(secondary: true)).fontWeight(.semibold)
+                        .padding(.leading, Theme.Spacing.s3)
                 }
             }
         }
         .padding(.top, Theme.Spacing.s4)
         .padding(.bottom, Theme.Spacing.s2)
-        .listRowBackground(Theme.Colors.bgCanvas)
     }
 
     /// "Last · Mon · 185×8, 185×7, 185×6" or "Last · Mon · Bodyweight × 12, 10, 9"
@@ -296,33 +340,36 @@ struct ActiveWorkoutView: View {
         return BeatItText.last(beat.last, date: beat.lastDate, kind: k, unit: unit) ?? "Last"
     }
 
+    /// Neutral chip: "Beat it  185 × 8" on bgSunken; "Target hit" with a check once beaten.
     @ViewBuilder
-    private func targetLine(_ beat: LiftStore.BeatIt, ex: Exercise, unit: WeightUnit, isCurrent: Bool, hit: Bool) -> some View {
+    private func targetLine(_ beat: LiftStore.BeatIt, ex: Exercise, unit: WeightUnit, hit: Bool) -> some View {
         if let t = beat.target {
             let number = BeatItText.number(t, bodyweight: ex.loadKind == .bodyweight, kind: ex.loadKind, unit: unit)
             let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s1))
-                : AnyLayout(HStackLayout(spacing: 0))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s2))
+                : AnyLayout(HStackLayout(spacing: Theme.Spacing.s3))
             layout {
-                Text(typeSize.isAccessibilitySize ? "Beat it" : "Beat it · ")
-                // One bar per screen: it fades out while the PR banner shows (QA 3).
-                // …and comes back on dismiss, after a target hit too (N1).
-                if isCurrent { Text(number).theBar(visible: shownBanner == nil) } else { Text(number) }
+                HStack(spacing: Theme.Spacing.s2) {
+                    Text("Beat it").foregroundStyle(Theme.Colors.textSecondary)
+                    Text(number).fontWeight(.semibold).foregroundStyle(Theme.Colors.textPrimary)
+                }
+                .font(.subheadline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, Theme.Spacing.s3)
+                .frame(minHeight: 32)
+                .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.control))
                 if hit {
-                    Text("✓ Target hit").foregroundStyle(Theme.Colors.accent)
-                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : Theme.Spacing.s3)
+                    Label("Target hit", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.Colors.textPrimary)
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .foregroundStyle(Theme.Colors.textPrimary)
-            .font(.body.monospacedDigit())
-            .padding(.bottom, isCurrent ? Theme.Size.bar + 3 : 0)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Beat it, \(number)\(hit ? ", target hit" : "")")
         } else {
             Text("First time. Log what you do.")
-                .font(.body).foregroundStyle(Theme.Colors.textPrimary)
+                .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
         }
     }
 
@@ -351,15 +398,23 @@ struct ActiveWorkoutView: View {
             .accessibilityLabel("Workout options")
         }
         }
-        ToolbarItem(placement: .confirmationAction) {
+        // Not .confirmationAction: on iOS 26 that is a prominent (tinted glass) button.
+        ToolbarItem(placement: .topBarTrailing) {
             if session?.groups.isEmpty == false {
-                // The one Ember primary once an exercise is in (AC 65).
-                Button("Finish") { finish() }
-                    .font(.headline)
-                    .foregroundStyle(Theme.Colors.onAccent)
-                    .padding(.horizontal, Theme.Spacing.s4)
-                    .frame(minHeight: 36)
-                    .background(Theme.Colors.accent, in: Capsule())
+                // Redesign v2: neutral. Orange is the current set's during a workout; the
+                // single orange for finishing is Done on the summary.
+                if #available(iOS 26, *) {
+                    Button("Finish") { finish() }
+                        .fontWeight(.semibold)
+                        .tint(Theme.Colors.textPrimary)
+                } else {
+                    Button("Finish") { finish() }
+                        .font(.headline)
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .padding(.horizontal, Theme.Spacing.s4)
+                        .frame(minHeight: 36)
+                        .background(Theme.Colors.bgSunken, in: Capsule())
+                }
             }
         }
     }

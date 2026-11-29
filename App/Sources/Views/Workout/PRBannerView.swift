@@ -17,6 +17,8 @@ struct PRBannerView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 52
+    private var heroSize: CGFloat { min(heroScaled, 72) }
 
     private var morphing: Bool { setID != nil && !reduceMotion }
     private var atRow: Bool { morphing && !landed }
@@ -28,18 +30,22 @@ struct PRBannerView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text("New best")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.accent)
+                    .foregroundStyle(Theme.Colors.onAccent)
                     .opacity(copyHidden ? 0 : 1)
-                HStack(spacing: 0) {
-                    Text("\(content.exercise), ").opacity(copyHidden ? 0 : 1)
-                    headline
-                }
-                .font(Theme.Fonts.title.monospacedDigit())
-                .foregroundStyle(Theme.Colors.textPrimary)
-                .padding(.bottom, Theme.Spacing.s2)
+                // AC 148: the exercise, then the value at 52 pt with the onAccent bar.
+                Text(content.exercise)
+                    .font(.headline)
+                    .foregroundStyle(Theme.Colors.onAccent)
+                    .opacity(copyHidden ? 0 : 1)
+                headline
+                    .font(Theme.Fonts.numeralHero(heroSize))
+                    .foregroundStyle(Theme.Colors.onAccent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.bottom, Theme.Spacing.s2 + Theme.Size.bar)
                 Text(content.why)
                     .font(Theme.Fonts.secondary)
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .foregroundStyle(Theme.Colors.onAccent.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(copyHidden ? 0 : 1)
             }
@@ -48,8 +54,8 @@ struct PRBannerView: View {
             .background {
                 let r = atRow ? Theme.Radius.button : Theme.Radius.banner
                 RoundedRectangle(cornerRadius: r, style: .continuous)
-                    .fill(Theme.Colors.bgRaised)
-                    .overlay(RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(Theme.Colors.separator, lineWidth: 0.5))
+                    // Redesign v2: the banner is a full Ember fill; its copy and bar are onAccent.
+                    .fill(Theme.Colors.accent)
                     .shadow(color: Theme.Colors.scrim.opacity(atRow ? 0 : 0.35), radius: 14, y: 6)
             }
         }
@@ -89,7 +95,7 @@ struct PRBannerView: View {
     @ViewBuilder private var headline: some View {
         let text = Text(content.headline).contentTransition(.numericText())
         // The bar draws only after the copy is in, never on the set row.
-        if !morphing || (landed && copyIn) { text.theBar().id(content.headline) } else { text }
+        if !morphing || (landed && copyIn) { text.theBar(color: Theme.Colors.onAccent).id(content.headline) } else { text }
     }
 }
 

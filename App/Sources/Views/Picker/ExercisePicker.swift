@@ -267,7 +267,7 @@ struct ExercisePicker: View {
     private var createRow: some View {
         Button { creating = true } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Create “\(trimmed)”").foregroundStyle(Theme.Colors.accent)
+                Text("Create “\(trimmed)”").foregroundStyle(Theme.Colors.accentText)
                 Text("A custom exercise, yours to name and set up").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
             .frame(maxWidth: .infinity, minHeight: Theme.Size.setRow, alignment: .leading)
@@ -418,14 +418,13 @@ struct ExercisePicker: View {
                     .padding(.vertical, Theme.Spacing.s2)
                 } else {
                     HStack(spacing: Theme.Spacing.s3) {
-                        ExerciseThumb(mediaRef: item.mediaRef, primary: item.primary)
+                        ExerciseThumb(mediaRef: item.mediaRef, primary: item.primary, side: Theme.Size.thumbLarge)
                         VStack(alignment: .leading, spacing: 2) {
                             // Title is the name only (§10.5); the alias leads the detail line.
                             Text(item.name).font(.body).foregroundStyle(Theme.Colors.textPrimary)
                                 .lineLimit(2)
-                            // One line, truncating (§10.5).
-                            // One line (§10.5), ending between words, never mid-word.
-                            DetailOneLine(parts: detailParts(item))
+                            // QA nit 6: wraps onto a second line before any "…", ending between words.
+                            DetailAtWords(parts: detailParts(item))
                                 .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                         }
                         Spacer(minLength: 0)
@@ -433,7 +432,7 @@ struct ExercisePicker: View {
                             TickRing(state: isSelected ? .done : .upcoming) { toggle(item.choice) }
                         }
                     }
-                    // A 44 pt thumb and two lines in ~60 pt (Should 1; was 78).
+                    // A 52 pt thumb (AC 140) and two lines in ~68 pt.
                     .padding(.vertical, Theme.Spacing.s2)
                 }
             }
@@ -574,7 +573,7 @@ struct MusclePicker: View {
                             HStack {
                                 Text(m.label).foregroundStyle(Theme.Colors.textPrimary)
                                 Spacer()
-                                if selection.contains(m) { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accent) }
+                                if selection.contains(m) { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accentText) }
                             }
                             .frame(minHeight: Theme.Size.hit)
                         }

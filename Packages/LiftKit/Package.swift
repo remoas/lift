@@ -8,9 +8,13 @@ let package = Package(
     platforms: [.iOS(.v17), .watchOS(.v10), .macOS(.v14)],
     products: [
         .library(name: "LiftCore", targets: ["LiftCore"]),
+        // Food log (iPhone only): bundled USDA FoodData Central table, parser, matcher.
+        .library(name: "FoodCore", targets: ["FoodCore"]),
     ],
     targets: [
         .target(name: "LiftCore", resources: [.copy("Resources/exercise-library.json")]),
         .testTarget(name: "LiftCoreTests", dependencies: ["LiftCore"]),
+        .target(name: "FoodCore", resources: [.copy("Resources/usda-foods.tsv")]),
+        .testTarget(name: "FoodCoreTests", dependencies: ["FoodCore"]),
     ]
 )

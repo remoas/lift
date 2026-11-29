@@ -296,7 +296,9 @@ final class RestActivityController {
             targetReps: beat.target?.reps,
             needsWeight: shown?.needsWeight ?? false,
             lastWeight: lastWeight,
-            lastReps: lastReps)
+            lastReps: lastReps,
+            mediaKey: SurfaceMedia.thumbName(mediaRef: ex.mediaRef) == nil ? nil : ex.mediaRef,
+            symbol: Theme.Symbols.region(ex.primaryMuscles.first?.region))
     }
 }
 

@@ -40,7 +40,7 @@ struct ChipMorphBar: View {
                                 .lineLimit(1).fixedSize()
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                         }
-                        .foregroundStyle(picked.isEmpty ? Theme.Colors.textPrimary : Theme.Colors.accent)
+                        .foregroundStyle(picked.isEmpty ? Theme.Colors.textPrimary : Theme.Colors.accentText)
                         .padding(.horizontal, Theme.Spacing.s3)
                         .frame(minHeight: Theme.Size.hit)
                         .background {

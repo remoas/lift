@@ -26,7 +26,9 @@ enum WatchFixtures {
                         "w13-skip-toast", "w14-rest-picker",
                         // CDO QA 1, item 17: states that had no frame.
                         "w15-target-hit-quiet", "w16-health-off", "w17-rest-off", "w18-finish-sets-left",
-                        "w19-crown-focus", "w20-after-miss"]
+                        "w19-crown-focus", "w20-after-miss",
+                        // Redesign v2 AC 159: the new-best moment on Always-On, and a custom (no media) lift.
+                        "w21-new-best-aod", "w22-custom-exercise"]
 
     #if DEBUG
     static let requested: Frame? = {
@@ -79,6 +81,14 @@ enum WatchFixtures {
             bench.sets = [hit]
             live.exercises[0] = bench
             return Frame(live: live, restUp: true)
+        case "w21-new-best-aod":
+            bench.sets = [LiveSet(weight: 205, unit: .lb, reps: 5, isDone: true, doneAt: now, source: "watch")]
+            live.exercises[0] = bench
+            return Frame(live: live, newBest: "205 × 5", dimmed: true)
+        case "w22-custom-exercise":
+            live.exercises[0].libraryID = nil
+            live.exercises[0].name = "Landmine Press"
+            return Frame(live: live)
         case "w08-target-hit":
             bench.sets = [LiveSet(weight: 205, unit: .lb, reps: 5, isDone: true, doneAt: now, source: "watch")]
             live.exercises[0] = bench

@@ -1,0 +1,91 @@
+{
+  "assetPackID": "form-clips-core",
+  "downloadPolicy": {
+    "prefetch": {
+      "installationEventTypes": [
+        "firstInstallation",
+        "subsequentUpdate"
+      ]
+    }
+  },
+  "fileSelectors": [
+    {
+      "file": "arnold-press.mp4"
+    },
+    {
+      "file": "bench-press.mp4"
+    },
+    {
+      "file": "bulgarian-split-squat.mp4"
+    },
+    {
+      "file": "cable-crossover.mp4"
+    },
+    {
+      "file": "chin-up.mp4"
+    },
+    {
+      "file": "deadlift.mp4"
+    },
+    {
+      "file": "dumbbell-lunge.mp4"
+    },
+    {
+      "file": "dumbbell-shoulder-press.mp4"
+    },
+    {
+      "file": "face-pull.mp4"
+    },
+    {
+      "file": "front-squat.mp4"
+    },
+    {
+      "file": "goblet-squat.mp4"
+    },
+    {
+      "file": "hammer-curls-2.mp4"
+    },
+    {
+      "file": "hanging-leg-raise.mp4"
+    },
+    {
+      "file": "incline-dumbbell-press.mp4"
+    },
+    {
+      "file": "leg-extension.mp4"
+    },
+    {
+      "file": "one-arm-dumbbell-row.mp4"
+    },
+    {
+      "file": "overhead-triceps-extension.mp4"
+    },
+    {
+      "file": "pec-deck.mp4"
+    },
+    {
+      "file": "preacher-curl.mp4"
+    },
+    {
+      "file": "pullups.mp4"
+    },
+    {
+      "file": "seated-dumbbell-press.mp4"
+    },
+    {
+      "file": "shoulder-press-machine.mp4"
+    },
+    {
+      "file": "t-bar-row.mp4"
+    },
+    {
+      "file": "trap-bar-deadlift.mp4"
+    },
+    {
+      "file": "triceps-pushdown.mp4"
+    }
+  ],
+  "platforms": [
+    "iOS"
+  ]
+}

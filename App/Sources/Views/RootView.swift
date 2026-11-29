@@ -2,7 +2,8 @@ import SwiftUI
 import SwiftData
 import LiftCore
 
-/// Two tabs: Log (today's workout, open from launch, no setup ever) and History.
+/// Three tabs: Log (today's workout, open from launch, no setup ever), Food
+/// (today's meals and protein, AC 124) and History.
 /// Finish → summary → Done → a fresh blank Log.
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
@@ -17,8 +18,9 @@ struct RootView: View {
     /// A past workout being logged from History (its own cover, with Close).
     @State private var backLog: Workout?
     @Namespace private var liftNS
+    private let dock = RestDock.shared
 
-    enum Tab: Hashable { case log, history }
+    enum Tab: Hashable { case log, food, history }
 
     /// `workout`: DEBUG fixtures pass their own; otherwise the open log is found or made.
     init(initialTab: Tab = .log, workout: Workout? = nil) {
@@ -36,14 +38,39 @@ struct RootView: View {
                     Theme.Colors.bgCanvas.ignoresSafeArea()
                 }
             }
+            .restDockInset()
+            // Content keeps the app tint; the TabView's tint is for the selected tab.
+            .tint(Theme.Colors.accentText)
             .tabItem { Label("Log", systemImage: "figure.strengthtraining.traditional") }
             .tag(Tab.log)
+            FoodView()
+                .restDockInset()
+                // Content keeps the app tint; the TabView's tint is for the selected tab.
+                .tint(Theme.Colors.accentText)
+                .tabItem { Label("Food", systemImage: "fork.knife") }
+                .tag(Tab.food)
             HistoryView(onGoToLog: { tab = .log }, onOpenWorkout: { backLog = $0 })
-                .tabItem { Label("History", systemImage: "clock") }
+                .restDockInset()
+                // Content keeps the app tint; the TabView's tint is for the selected tab.
+                .tint(Theme.Colors.accentText)
+                .tabItem { Label("History", systemImage: "clock.fill") }
                 .tag(Tab.history)
         }
-        .overlay { ToastOverlay() }
+        // AC 139: the selected tab is an accentText tint (a tint, not a fill).
+        .tint(Theme.Colors.accentText)
+        .restDockAccessory()
+        // Toasts sit above the tab bar; with a rest running, above the dock too (the Food mic is in content).
+        .overlay { ToastOverlay(lift: dock.toastClearance) }
         .environment(\.liftNamespace, liftNS)
+        .sheet(isPresented: Binding(get: { dock.showFull && dock.isActive && backLog == nil && finishing == nil },
+                                    set: { dock.showFull = $0 })) {
+            if let session = dock.session {
+                RestFullView(session: session)
+                    .liftZoomDestination(.rest)
+                    .environment(\.liftNamespace, liftNS)
+            }
+        }
+        .onChange(of: dock.isActive) { _, active in if !active { dock.showFull = false } }
         .fullScreenCover(item: $backLog) { workout in
             ActiveWorkoutView(workout: workout,
                               onClose: { backLog = nil },
@@ -69,7 +96,18 @@ struct RootView: View {
             .overlay { ToastOverlay() }
             .environment(\.liftNamespace, liftNS)
         }
-        .onAppear { if log == nil { refreshLog() } }
+        .onAppear {
+            if log == nil { refreshLog() }
+            #if DEBUG
+            // Rest dock on Food, under the mic pill, with a toast above both.
+            if Fixtures.requested == "04c-rest-food" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    tab = .food
+                    toasts.show("Meal saved", undo: {})
+                }
+            }
+            #endif
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refreshLog() }
         }

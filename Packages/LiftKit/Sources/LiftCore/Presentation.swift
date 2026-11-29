@@ -66,12 +66,27 @@ public enum WeightText {
         return "\(UnitMath.format(v.rounded())) \(unit.symbol)"
     }
 
-    /// "45 bar, then 45 + 25 + 2.5 a side" or "Closest you can load: 187.5".
+    /// Most plates a side the set editor draws (AC 146); past that the caption groups them.
+    public static let maxDrawnPlates = 6
+
+    /// "45 lb bar · 45 + 25 + 2.5 a side", "Just the bar" or "Closest: 185 lb" (AC 146).
+    /// Past 6 a side: "45 lb bar · 45 × 7 a side", "45 lb bar · 45 × 6 + 10 a side".
     public static func plateLine(target: Double, plates: PlateSet) -> String {
         let load = PlateCalculator.load(target: target, using: plates)
-        if !load.isExact { return "Closest you can load: \(UnitMath.format(load.loaded))" }
-        if load.perSide.isEmpty { return "Just the bar (\(UnitMath.format(plates.bar)))" }
-        return "\(UnitMath.format(plates.bar)) bar, then \(load.perSide.map(UnitMath.format).joined(separator: " + ")) a side"
+        let u = plates.unit.symbol
+        if !load.isExact { return "Closest: \(UnitMath.format(load.loaded)) \(u)" }
+        if load.perSide.isEmpty { return "Just the bar" }
+        let side: String
+        if load.perSide.count > maxDrawnPlates {
+            var runs: [(Double, Int)] = []
+            for p in load.perSide {
+                if let last = runs.last, last.0 == p { runs[runs.count - 1].1 += 1 } else { runs.append((p, 1)) }
+            }
+            side = runs.map { $0.1 > 1 ? "\(UnitMath.format($0.0)) × \($0.1)" : UnitMath.format($0.0) }.joined(separator: " + ")
+        } else {
+            side = load.perSide.map(UnitMath.format).joined(separator: " + ")
+        }
+        return "\(UnitMath.format(plates.bar)) \(u) bar · \(side) a side"
     }
 }
 

@@ -13,14 +13,18 @@ enum Fixtures {
         "10-history", "11-settings", "12-history-empty", "13-first-workout", "14-health-error", "15-restoring",
         "16-exercise-empty", "18a-picker-empty", "18a2-picker-empty-scrolled", "18a3-picker-empty-all", "18b-picker-bench", "18c-picker-rdl", "18d-picker-zzqx", "18e-picker-press",
         "18f-picker-squat", "18g-picker-deadlift", "18h-picker-pull-up", "18i-picker-db-incline", "18j-picker-benhc", "18k-picker-pull-ups", "19-reorder",
-        "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none",
+        "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable",
         "24f-media-video-r18", "24g-media-video-r17",
         "25-finish-sets-left", "26-discard-toast",
         "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit",
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ]
+    ] + redesignFrames + FoodFixtures.frames
+
+    /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
+    static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements",
+                                 "01h-log-home", "10d-history-detail", "11c-settings-food", "17-exercise-empty", "24i-media-clips-unavailable"]
 
     /// Screen-recording starts (AC 61), not design frames.
     static let recordings = ["rec-pr"]
@@ -43,17 +47,20 @@ enum Fixtures {
     }
     static var isPicker: Bool { requested?.hasPrefix("18") == true }
 
-    enum MediaMode { case normal, hidden, reduceMotion, loading }
+    enum MediaMode { case normal, hidden, reduceMotion, loading, clipsUnavailable }
 
     /// 08 matches the no-media layout; 24c/24d force their states.
     static var mediaMode: MediaMode {
         switch requested {
-        case "08-exercise": return .hidden
         case "24c-media-reduce-motion": return .reduceMotion
         case "24d-media-loading": return .loading
+        case "24i-media-clips-unavailable": return .clipsUnavailable
         default: return .normal
         }
     }
+
+    /// `-LiftScrollEnd`: scroll views open at their end (B2 QA frames).
+    static let scrollEnd: Bool = ProcessInfo.processInfo.arguments.contains("-LiftScrollEnd")
 
     static let requested: String? = {
         let args = ProcessInfo.processInfo.arguments
@@ -77,7 +84,14 @@ enum Fixtures {
         let b = Builder(context: container.mainContext, settings: settings)
 
         switch frame {
-        case "01-log-empty", "15-restoring", "12-history-empty":
+        case _ where frame.hasPrefix("fl-"):
+            FoodFixtures.seed(container.mainContext, settings: settings)
+            if frame == "fl-16-log" {
+                // Log with today's meals saved: still no protein, meals or mic (AC 124).
+                b.history(weeks: 3)
+                workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
+            }
+        case "01-log-empty", "12-history-empty":
             break
         case "13-first-workout":
             // Nothing in history: no Last line, "First time. Log what you do."
@@ -103,7 +117,7 @@ enum Fixtures {
                 let start = Date().addingTimeInterval(-4.5 * 3600)
                 w.startedAt = start
                 for (i, s) in w.doneSets.enumerated() { s.doneAt = start.addingTimeInterval(Double(i + 1) * 180) }
-            case "03-workout", "04-rest", "05-set-editor", "19-reorder":
+            case "03-workout", "04-rest", "05-set-editor", "19-reorder", "04b-rest-full", "04c-rest-food":
                 workout = b.active(Builder.push, doneSets: 2)
             case "06-pr-banner":
                 workout = b.active(Builder.push, doneSets: 2, topSet: (205, 5))
@@ -126,9 +140,10 @@ enum Fixtures {
             case "26-discard-toast":
                 // After Discard: a fresh Log with the Undo toast.
                 break
-            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion":
+            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24i-media-clips-unavailable", "24h-clip-credit":
                 // Reduce Motion matters for video: End still, "▶ Play" pill, no autoplay.
-                // bench-press has a bundled looping clip (barbell-shoulder-press is also a video).
+                // 24d forces MediaStore .downloading (hero frame + "Downloading form clips").
+                // bench-press is a Grok Imagine clip (C2PA kept; "Created with Grok" in the viewer).
                 exercise = b.exercise("bench-press")
             case "24f-media-video-r18":
                 // Build 4 QA: a Round 18 CDO-final clip (Upright Cable Row).
@@ -136,8 +151,8 @@ enum Fixtures {
             case "24g-media-video-r17":
                 // Build 4 QA: a Round 17 CDO-final clip (Dumbbell Upright Row).
                 exercise = b.exercise("dumbbell-upright-row")
-            case "24b-media-stills", "24d-media-loading":
-                // Keep a stills-only library row so these frames do not pick up a video.
+            case "24b-media-stills":
+                // Keep a stills-only library row so this frame does not pick up a video.
                 // dips is already in the push history fixture (and is not a bundled video).
                 exercise = b.exercise("dips")
             case "24e-media-none":
@@ -147,6 +162,12 @@ enum Fixtures {
                 exercise = b.exercise("pendulum-row")
             case "08-exercise":
                 exercise = b.exercise("bench-press")
+            case "17-exercise-empty":
+                // Frame 17: no media, never logged. The mock's Towel Wring has a CC0 stills
+                // pair in the library (still:towel-wring), so it gets a hero; Standing Towel
+                // Triceps Extension has no media and shows the compact header.
+                exercise = b.exercise("standing-towel-triceps-extension")
+                exercise.map { b.clearHistory($0) }
             case "16-exercise-empty":
                 exercise = b.exercise("side-lateral-raise")
                 exercise.map { b.clearHistory($0) }
@@ -170,6 +191,14 @@ enum Fixtures {
                 let cal = Calendar.current
                 for d in [12, 9, 5, 2] { b.session(["pendulum-row"], at: cal.date(byAdding: .day, value: -d, to: Date())!, bump: 0) }
                 exercise = b.exercise("pendulum-row")
+            case "05d-set-editor-heavy":
+                // Plate diagram wrap: 675 lb is seven 45s a side (two rows).
+                let w = b.active(Builder.pull, doneSets: 1)
+                if let open = w.groups.first?.sets.first(where: { !$0.isDone }) { open.weight = 675; open.reps = 1 }
+                workout = w
+            case "10d-history-detail":
+                // Frame 14: the latest push day, opened from History.
+                workout = b.latestFinished(containing: "bench-press")
             case "10b-history-pullup":
                 workout = b.latestFinished(containing: "pullups")
             case "10c-history-pullup-belt":
@@ -328,12 +357,15 @@ struct FixtureRoot: View {
     let frame: String
     @Environment(CloudSyncMonitor.self) private var cloud
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.modelContext) private var modelContext
     @Namespace private var liftNS
 
     var body: some View {
         content
             .environment(\.liftNamespace, liftNS)
-            .overlay { ToastOverlay() }
+            // Food frames on RootView use its own (lifted) overlay; one toast, not two.
+            .overlay { if !(FoodFixtures.opensFood || frame == "fl-16-log" || frame == "04c-rest-food") { ToastOverlay() } }
             .onAppear {
                 if Theme.Motion.slowFactor < 1 {
                     // UIKit transitions (zoom, push, cover) at Slow Animations speed too.
@@ -353,17 +385,21 @@ struct FixtureRoot: View {
                     // Same call RootView makes on Discard: hidden, then deleted when the toast ends.
                     toasts.show("Workout discarded", undo: {}, onCommit: {})
                 }
-                if frame == "14-health-error" { toasts.show("Couldn't save to Apple Health. Your workout is safe in Lift.") }
+                FoodFixtures.afterLaunch(context: modelContext, settings: settings, toasts: toasts)
+                if frame == "14-health-error" { toasts.show("Couldn't save to Apple Health. Your workout is safe in Lift.", action: "Retry", undo: {}) }
             }
     }
 
     @ViewBuilder private var content: some View {
         switch frame {
-        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit":
+        case "fl-16-log":
+            if let w = Fixtures.workout { RootView(workout: w) }
+        case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
+        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
-        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24f-media-video-r18", "24g-media-video-r17":
+        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit":
             // On a push stack, so Back shows as in the real flow (QA 14).
             if let ex = Fixtures.exercise {
                 // Initial path: the detail is already on top, with no push
@@ -375,12 +411,17 @@ struct FixtureRoot: View {
                 }
             }
         case "10-history", "12-history-empty": RootView(initialTab: .history)
-        case "10b-history-pullup", "10c-history-pullup-belt":
+        case "10b-history-pullup", "10c-history-pullup-belt", "10d-history-detail":
             if let w = Fixtures.workout {
                 NavigationStack { WorkoutDetailView(workout: w) }
             }
 
-        case "11-settings": SettingsView()
+        case "11-settings", "fl-14-settings": SettingsView()
+        case "11c-settings-food": SettingsView(scrollTo: "food")   // QA S3: the Food group in frame
+        case "11b-acknowledgements":
+            // Pushed inside Settings' own stack, so the Back chevron shows (CDO QA, 1727cd1).
+            SettingsView(openAt: ["acknowledgements"])
+
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
         default: RootView()
         }

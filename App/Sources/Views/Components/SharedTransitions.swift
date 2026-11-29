@@ -5,6 +5,7 @@ enum LiftTransitionID: Hashable {
     case exercise(UUID)      // Exercise.id
     case prBanner(UUID)      // SetEntry.id, banner container
     case prValue(UUID)       // SetEntry.id, the shared number
+    case rest                // rest dock → full-screen rest (redesign v2)
 }
 
 private struct LiftNamespaceKey: EnvironmentKey {

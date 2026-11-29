@@ -14,7 +14,9 @@ struct SetEditorSheet: View {
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 56
+    /// Redesign v2: 72 pt rounded heavy at Large, capped so AX sizes keep the steppers on one line.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 72
+    private var heroSize: CGFloat { min(heroScaled, 104) }
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var weightText = ""
@@ -32,7 +34,52 @@ struct SetEditorSheet: View {
     private var weightFieldLabel: String { loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight" }
 
 
+    private var ax: Bool { typeSize.isAccessibilitySize }
+
     var body: some View {
+        // QA S12: at accessibility sizes the form scrolls and the steppers stack under the value.
+        Group {
+            if ax { ScrollView { form } } else { form }
+        }
+        .padding(.horizontal, Theme.Spacing.s5)
+        .padding(.top, ax ? Theme.Spacing.s7 : Theme.Spacing.s6)
+        .padding(.bottom, Theme.Spacing.s4)
+        .background(Theme.Colors.bgRaised)
+        .presentationCornerRadius(Theme.Radius.sheet)
+        // Tall enough for title, units, both steppers, rest and Log set (QA 05).
+        .presentationDetents(ax ? [.large] : [.height(760), .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.Colors.bgRaised)
+        .onAppear {
+            addingWeight = isBodyweightLike && entry.weight > 0
+            syncTexts()
+            if entry.needsWeight { focus = .weight }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focus = nil }
+            }
+        }
+    }
+
+    /// Value between − and +; at accessibility sizes the value sits above a row of steppers (AC 141).
+    @ViewBuilder
+    private func stepperRow<V: View>(minus: StepperCircle, plus: StepperCircle, @ViewBuilder value: () -> V) -> some View {
+        if ax {
+            // QA S12 (1b1e3ca): the pair sits together, centred under the value,
+            // so it reads as stacked rather than as − / + flanking the number.
+            VStack(spacing: Theme.Spacing.s3) {
+                value().frame(maxWidth: .infinity)
+                HStack(spacing: Theme.Spacing.s6) { minus; plus }
+                    .frame(maxWidth: .infinity)
+            }
+        } else {
+            HStack { minus; Spacer(); value(); Spacer(); plus }
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
             // Title gets the full width; kg|lb sits on the Weight row (QA quick-log 20).
             VStack(alignment: .leading, spacing: 2) {
@@ -45,15 +92,17 @@ struct SetEditorSheet: View {
                 }
             }
 
-            HStack(spacing: Theme.Spacing.s3) {
-                Text(weightFieldLabel).sectionLabel()
-                Spacer()
+            let header = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s2)) : AnyLayout(HStackLayout(spacing: Theme.Spacing.s3))
+            header {
+                Text(weightFieldLabel).sectionLabel().fixedSize(horizontal: false, vertical: true)
+                if !ax { Spacer() }
                 Menu {
                     Picker("Set type", selection: $entry.kindRaw) {
                         ForEach(SetKind.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                 } label: {
                     Text("\(entry.kind.label) set ▾").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: Theme.Size.hit)
                 }
                 Picker("Unit", selection: unitBinding) {
@@ -65,9 +114,8 @@ struct SetEditorSheet: View {
             }
 
             if showWeightField {
-                HStack {
-                    StepperCircle(symbol: "minus", label: loadKind == .assisted ? "Less assistance" : "Less weight") { adjustWeight(-step) }
-                    Spacer()
+                stepperRow(minus: StepperCircle(symbol: "minus", label: loadKind == .assisted ? "Less assistance" : "Less weight") { adjustWeight(-step) },
+                           plus: StepperCircle(symbol: "plus", label: loadKind == .assisted ? "More assistance" : "More weight") { adjustWeight(step) }) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                         TextField("0", text: $weightText)
                             .keyboardType(.decimalPad)
@@ -88,19 +136,44 @@ struct SetEditorSheet: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(LoadText.voiceOver(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
                     .accessibilityAdjustableAction { dir in adjustWeight(dir == .increment ? step : -step) }
-                    Spacer()
-                    StepperCircle(symbol: "plus", label: loadKind == .assisted ? "More assistance" : "More weight") { adjustWeight(step) }
                 }
                 if isBodyweightLike, entry.weight > 0 {
-                    Text(LoadText.pair(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
-                        .font(Theme.Fonts.secondary)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .monospacedDigit()
+                    // "Logged as" tile (redesign v2): what the row will say, with a way back to bodyweight.
+                    HStack(spacing: Theme.Spacing.s3) {
+                        if let exercise {
+                            ExerciseThumb(mediaRef: exercise.mediaRef, primary: exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Logged as").font(Theme.Fonts.caption).foregroundStyle(Theme.Colors.textSecondary)
+                            // AC 147: the bar under the value.
+                            Text(LoadText.pair(weight: entry.weight, unit: entry.unit, reps: entry.reps, kind: loadKind))
+                                .font(.body.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Theme.Colors.textPrimary)
+                                .theBar()
+                                .padding(.bottom, Theme.Size.bar + 3)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 0)
+                        Button("Clear") {
+                            entry.weight = 0
+                            addingWeight = false
+                            focus = nil
+                            syncTexts()
+                        }
+                        .buttonStyle(TextActionStyle(secondary: true))
+                        .accessibilityLabel(loadKind == .assisted ? "Clear assistance" : "Clear added weight")
+                    }
+                    .padding(.horizontal, Theme.Spacing.s4)
+                    .padding(.vertical, Theme.Spacing.s2)
+                    .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.chip))
                 }
             } else {
+                // QA B1: one line, scaled to fit; never broken mid-word.
                 Text("Bodyweight")
                     .font(Theme.Fonts.numeralHero(heroSize))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.3)
+                    .allowsTightening(true)
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Bodyweight")
@@ -115,16 +188,25 @@ struct SetEditorSheet: View {
             }
 
             if exercise?.equipment.usesPlates == true, entry.weight > 0 {
-                Text(WeightText.plateLine(target: entry.weight, plates: settings.plates(for: entry.unit)))
-                    .font(Theme.Fonts.secondary)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .frame(maxWidth: .infinity)
+                let plates = settings.plates(for: entry.unit)
+                VStack(spacing: Theme.Spacing.s1) {
+                    let load = PlateCalculator.load(target: entry.weight, using: plates)
+                    // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
+                    if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
+                        PlateDiagram(perSide: load.perSide, unit: entry.unit)
+                    }
+                    Text(WeightText.plateLine(target: entry.weight, plates: plates))
+                        .font(Theme.Fonts.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
             }
 
             Text("Reps").sectionLabel()
-            HStack {
-                StepperCircle(symbol: "minus", label: "Fewer reps") { adjustReps(-1) }
-                Spacer()
+            stepperRow(minus: StepperCircle(symbol: "minus", label: "Fewer reps") { adjustReps(-1) },
+                       plus: StepperCircle(symbol: "plus", label: "More reps") { adjustReps(1) }) {
                 TextField("0", text: $repsText)
                     .keyboardType(.numberPad)
                     .focused($focus, equals: .reps)
@@ -135,14 +217,14 @@ struct SetEditorSheet: View {
                     .onChange(of: repsText) { _, new in if let v = Int(new), v >= 0 { entry.reps = v } }
                     .accessibilityLabel("Reps, \(entry.reps)")
                     .accessibilityAdjustableAction { dir in adjustReps(dir == .increment ? 1 : -1) }
-                Spacer()
-                StepperCircle(symbol: "plus", label: "More reps") { adjustReps(1) }
             }
 
             if exercise != nil, entry.kind != .warmup {
-                HStack {
+                let restLayout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s1)) : AnyLayout(HStackLayout())
+                restLayout {
                     Text("Rest for \(exercise?.name ?? "this exercise")").font(Theme.Fonts.body).foregroundStyle(Theme.Colors.textPrimary)
-                    Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !ax { Spacer() }
                     Picker("Rest for \(exercise?.name ?? "this exercise")", selection: restBinding) {
                         ForEach(RestChoices.all(including: restBinding.wrappedValue), id: \.self) {
                             Text(RestChoices.label($0)).tag($0)
@@ -162,25 +244,6 @@ struct SetEditorSheet: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(entry.reps <= 0)
-        }
-        .padding(.horizontal, Theme.Spacing.s5)
-        .padding(.top, Theme.Spacing.s6)
-        .padding(.bottom, Theme.Spacing.s4)
-        .background(Theme.Colors.bgRaised)
-        // Tall enough for title, units, both steppers, rest and Log set (QA 05).
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(680), .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.Colors.bgRaised)
-        .onAppear {
-            addingWeight = isBodyweightLike && entry.weight > 0
-            syncTexts()
-            if entry.needsWeight { focus = .weight }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focus = nil }
-            }
         }
     }
 

@@ -1,0 +1,329 @@
+{
+  "assetPackID": "form-clips-library",
+  "downloadPolicy": {
+    "onDemand": {}
+  },
+  "fileSelectors": [
+    {
+      "file": "alternating-cable-shoulder-press.mp4"
+    },
+    {
+      "file": "archer-pull-up.mp4"
+    },
+    {
+      "file": "assisted-pull-up.mp4"
+    },
+    {
+      "file": "band-assisted-pull-up.mp4"
+    },
+    {
+      "file": "band-overhead-press.mp4"
+    },
+    {
+      "file": "barbell-full-squat.mp4"
+    },
+    {
+      "file": "barbell-glute-bridge.mp4"
+    },
+    {
+      "file": "barbell-incline-bench-press-medium-grip.mp4"
+    },
+    {
+      "file": "barbell-lunge.mp4"
+    },
+    {
+      "file": "barbell-rear-delt-row.mp4"
+    },
+    {
+      "file": "barbell-reverse-lunge.mp4"
+    },
+    {
+      "file": "barbell-side-split-squat.mp4"
+    },
+    {
+      "file": "barbell-split-squat.mp4"
+    },
+    {
+      "file": "barbell-squat-to-a-bench.mp4"
+    },
+    {
+      "file": "bent-over-one-arm-long-bar-row.mp4"
+    },
+    {
+      "file": "bent-over-two-arm-long-bar-row.mp4"
+    },
+    {
+      "file": "bent-over-two-dumbbell-row.mp4"
+    },
+    {
+      "file": "board-press.mp4"
+    },
+    {
+      "file": "bodyweight-hip-thrust.mp4"
+    },
+    {
+      "file": "bodyweight-squat.mp4"
+    },
+    {
+      "file": "cable-curl.mp4"
+    },
+    {
+      "file": "cable-deadlifts.mp4"
+    },
+    {
+      "file": "cable-shoulder-press.mp4"
+    },
+    {
+      "file": "chest-supported-dumbbell-row.mp4"
+    },
+    {
+      "file": "chest-to-bar-pull-up.mp4"
+    },
+    {
+      "file": "close-grip-pull-up.mp4"
+    },
+    {
+      "file": "concentration-curl.mp4"
+    },
+    {
+      "file": "decline-bench-press.mp4"
+    },
+    {
+      "file": "decline-dumbbell-bench-press.mp4"
+    },
+    {
+      "file": "dumbbell-floor-press.mp4"
+    },
+    {
+      "file": "dumbbell-flyes.mp4"
+    },
+    {
+      "file": "dumbbell-one-arm-shoulder-press.mp4"
+    },
+    {
+      "file": "dumbbell-one-arm-upright-row.mp4"
+    },
+    {
+      "file": "dumbbell-reverse-lunge.mp4"
+    },
+    {
+      "file": "dumbbell-romanian-deadlift.mp4"
+    },
+    {
+      "file": "dumbbell-squat-to-a-bench.mp4"
+    },
+    {
+      "file": "dumbbell-squeeze-press.mp4"
+    },
+    {
+      "file": "dumbbell-upright-row.mp4"
+    },
+    {
+      "file": "ez-bar-curl.mp4"
+    },
+    {
+      "file": "feet-elevated-inverted-row.mp4"
+    },
+    {
+      "file": "floor-press.mp4"
+    },
+    {
+      "file": "front-barbell-squat-to-a-bench.mp4"
+    },
+    {
+      "file": "front-squats-with-two-kettlebells.mp4"
+    },
+    {
+      "file": "glute-bridge.mp4"
+    },
+    {
+      "file": "hammer-grip-incline-db-bench-press.mp4"
+    },
+    {
+      "file": "hip-thrust-machine.mp4"
+    },
+    {
+      "file": "incline-dumbbell-fly.mp4"
+    },
+    {
+      "file": "inverted-row.mp4"
+    },
+    {
+      "file": "kettlebell-deadlift.mp4"
+    },
+    {
+      "file": "kettlebell-one-legged-deadlift.mp4"
+    },
+    {
+      "file": "kettlebell-pistol-squat.mp4"
+    },
+    {
+      "file": "kettlebell-romanian-deadlift.mp4"
+    },
+    {
+      "file": "kettlebell-row.mp4"
+    },
+    {
+      "file": "kettlebell-sumo-deadlift.mp4"
+    },
+    {
+      "file": "kettlebell-turkish-get-up-squat-style.mp4"
+    },
+    {
+      "file": "landmine-press.mp4"
+    },
+    {
+      "file": "landmine-romanian-deadlift.mp4"
+    },
+    {
+      "file": "landmine-squat.mp4"
+    },
+    {
+      "file": "leverage-deadlift.mp4"
+    },
+    {
+      "file": "leverage-high-row.mp4"
+    },
+    {
+      "file": "leverage-iso-row.mp4"
+    },
+    {
+      "file": "leverage-shoulder-press.mp4"
+    },
+    {
+      "file": "lying-machine-squat.mp4"
+    },
+    {
+      "file": "lying-t-bar-row.mp4"
+    },
+    {
+      "file": "machine-bench-press.mp4"
+    },
+    {
+      "file": "machine-shoulder-military-press.mp4"
+    },
+    {
+      "file": "meadows-row.mp4"
+    },
+    {
+      "file": "narrow-stance-squats.mp4"
+    },
+    {
+      "file": "olympic-squat.mp4"
+    },
+    {
+      "file": "one-arm-dumbbell-bench-press.mp4"
+    },
+    {
+      "file": "one-arm-kettlebell-military-press-to-the-side.mp4"
+    },
+    {
+      "file": "one-arm-lat-pulldown.mp4"
+    },
+    {
+      "file": "one-arm-overhead-kettlebell-squats.mp4"
+    },
+    {
+      "file": "one-leg-barbell-squat.mp4"
+    },
+    {
+      "file": "overhead-squat.mp4"
+    },
+    {
+      "file": "pendlay-row.mp4"
+    },
+    {
+      "file": "rear-delt-fly.mp4"
+    },
+    {
+      "file": "renegade-row.mp4"
+    },
+    {
+      "file": "reverse-grip-lat-pulldown.mp4"
+    },
+    {
+      "file": "reverse-lunge.mp4"
+    },
+    {
+      "file": "reverse-triceps-bench-press.mp4"
+    },
+    {
+      "file": "romanian-deadlift-from-deficit.mp4"
+    },
+    {
+      "file": "rope-straight-arm-pulldown.mp4"
+    },
+    {
+      "file": "seal-row.mp4"
+    },
+    {
+      "file": "seated-barbell-military-press.mp4"
+    },
+    {
+      "file": "seated-cable-shoulder-press.mp4"
+    },
+    {
+      "file": "single-arm-cable-row.mp4"
+    },
+    {
+      "file": "single-leg-romanian-deadlift.mp4"
+    },
+    {
+      "file": "smith-machine-bent-over-row.mp4"
+    },
+    {
+      "file": "smith-machine-overhead-press.mp4"
+    },
+    {
+      "file": "smith-machine-pistol-squat.mp4"
+    },
+    {
+      "file": "smith-machine-romanian-deadlift.mp4"
+    },
+    {
+      "file": "smith-machine-squat.mp4"
+    },
+    {
+      "file": "smith-machine-stiff-legged-deadlift.mp4"
+    },
+    {
+      "file": "smith-single-leg-split-squat.mp4"
+    },
+    {
+      "file": "split-squat-with-dumbbells.mp4"
+    },
+    {
+      "file": "standing-dumbbell-press.mp4"
+    },
+    {
+      "file": "standing-military-press.mp4"
+    },
+    {
+      "file": "stiff-legged-dumbbell-deadlift.mp4"
+    },
+    {
+      "file": "two-arm-kettlebell-military-press.mp4"
+    },
+    {
+      "file": "two-arm-kettlebell-row.mp4"
+    },
+    {
+      "file": "upright-cable-row.mp4"
+    },
+    {
+      "file": "upright-row.mp4"
+    },
+    {
+      "file": "v-bar-pulldown.mp4"
+    },
+    {
+      "file": "wide-stance-barbell-squat.mp4"
+    },
+    {
+      "file": "zercher-squat.mp4"
+    }
+  ],
+  "platforms": [
+    "iOS"
+  ]
+}

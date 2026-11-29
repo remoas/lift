@@ -33,13 +33,15 @@ struct LiftApp: App {
     var body: some Scene {
         WindowGroup {
             root
+                .task { FoodLog.shared.prepare() }
+                .task { await MediaStore.prefetchCore() }
                 #if DEBUG
                 .task { if ProcessInfo.processInfo.arguments.contains("-LiftLiveActivityDemo") { RestActivityController.shared.demo() } }
                 #endif
                 .environment(settings)
                 .environment(toasts)
                 .environment(cloud)
-                .tint(Theme.Colors.accent)
+                .tint(Theme.Colors.accentText)
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in

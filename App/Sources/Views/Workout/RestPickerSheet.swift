@@ -22,7 +22,7 @@ struct RestPickerSheet: View {
                             HStack {
                                 Text(RestChoices.label(s)).font(Theme.Fonts.bodyNumber).foregroundStyle(Theme.Colors.textPrimary)
                                 Spacer()
-                                if s == current { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accent) }
+                                if s == current { Image(systemName: "checkmark").foregroundStyle(Theme.Colors.accentText) }
                             }
                             .frame(minHeight: Theme.Size.hit)
                             .contentShape(Rectangle())
@@ -32,6 +32,7 @@ struct RestPickerSheet: View {
                     }
                 } footer: {
                     Text("From the next set. +30s during rest only changes this break.")
+                        .foregroundStyle(Theme.Colors.textSecondary)
                 }
             }
             .navigationTitle("Rest for \(exercise.name)")

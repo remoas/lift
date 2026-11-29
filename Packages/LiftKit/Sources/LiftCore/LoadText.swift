@@ -71,6 +71,16 @@ public enum LoadText {
         return pair(weight: w, unit: unit, reps: set.reps, kind: kind, style: style)
     }
 
+    /// The load alone, no reps: "185 lb", "Bodyweight", "BW + 25 lb", "BW − 40 lb".
+    public static func loadOnly(weight: Double, unit: WeightUnit, kind: LoadKind) -> String {
+        let w = "\(UnitMath.format(weight)) \(unit.symbol)"
+        switch kind {
+        case .loaded: return w
+        case .bodyweight: return weight <= 0 ? "Bodyweight" : "BW + \(w)"
+        case .assisted: return weight <= 0 ? "Bodyweight" : "BW − \(w)"
+        }
+    }
+
     /// "Beat 12 reps", "Beat BW + 25 lb × 8", "Beat 185 lb × 9".
     public static func beat(weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind) -> String {
         let style: Style = (kind != .loaded && weight <= 0) ? .tightest : .full

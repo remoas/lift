@@ -24,17 +24,26 @@ struct HistoryView: View {
         NavigationStack {
             Group {
                 if finished.isEmpty {
-                    VStack(alignment: .leading, spacing: Theme.Spacing.s3) {
-                        Text("Your workouts land here once you finish one. Every set, every best, kept on this iPhone and backed up to iCloud.")
-                            .font(.body).foregroundStyle(Theme.Colors.textSecondary)
-                        Button("Go to Log", action: onGoToLog).buttonStyle(TextActionStyle())
-                        Spacer()
+                    // AC 154: the empty calendar with today ringed, one line, Go to Log.
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
+                            MonthCalendar(entries: [])
+                            Text("Your first workout lands here.")
+                                .font(.body).foregroundStyle(Theme.Colors.textSecondary)
+                            Button("Go to Log", action: onGoToLog).buttonStyle(PrimaryButtonStyle())
+                        }
+                        .screenMargins()
+                        .padding(.top, Theme.Spacing.s2)
                     }
-                    .screenMargins()
-                    .padding(.top, Theme.Spacing.s4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clearsBottomChrome()
                 } else {
                     List {
+                        Section {
+                            MonthCalendar(entries: finished.map { HistoryCalendar.Entry($0) })
+                                .listRowInsets(EdgeInsets(top: Theme.Spacing.s2, leading: Theme.Spacing.s5, bottom: Theme.Spacing.s3, trailing: Theme.Spacing.s5))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Theme.Colors.bgCanvas)
+                        }
                         ForEach(weeks, id: \.start) { week in
                             Section {
                                 ForEach(week.workouts) { w in
@@ -50,6 +59,8 @@ struct HistoryView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    // QA S6/B2: the last row clears the tab bar and rest accessory.
+                    .clearsBottomChrome()
                 }
             }
             .background(Theme.Colors.bgCanvas)
@@ -77,21 +88,34 @@ struct HistoryView: View {
         }
     }
 
+    /// AC 151: stacked 44 pt thumbnails, the first two exercises plus a count (never a
+    /// routine name), date · minutes, and "n bests" in accentText.
     private func row(_ w: Workout) -> some View {
         let bests = LiftStore.bestSetIDs(in: w).count
         let minutes = Int(((w.endedAt ?? w.startedAt).timeIntervalSince(w.startedAt) / 60).rounded())
-        return HStack {
+        let exercises = w.groups.map(\.exercise)
+        return HStack(spacing: Theme.Spacing.s3) {
+            StackedThumbs(exercises: Array(exercises.prefix(3)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.title(w)).font(.body).foregroundStyle(Theme.Colors.textPrimary).lineLimit(1)
+                Text(Self.rowTitle(w)).font(.body).foregroundStyle(Theme.Colors.textPrimary).lineLimit(3)
                 Text("\(w.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(minutes) min")
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if bests > 0 {
-                Text("\(bests) best\(bests == 1 ? "" : "s")").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.accent)
+                Text("\(bests) best\(bests == 1 ? "" : "s")").font(Theme.Fonts.secondary.weight(.semibold)).foregroundStyle(Theme.Colors.accentText)
             }
         }
         .frame(minHeight: Theme.Size.setRow)
+    }
+
+    /// "Bench Press, Overhead Press + 3 more": the first two exercises and a count.
+    static func rowTitle(_ w: Workout) -> String {
+        let names = w.groups.map(\.exercise.name)
+        guard !names.isEmpty else { return "Workout" }
+        let lead = names.prefix(2).joined(separator: ", ")
+        // QA S6 nit: "+ n more" is glued together so it never ellipsizes or splits.
+        return names.count > 2 ? "\(lead)\u{00A0}+\u{00A0}\(names.count - 2)\u{00A0}more" : lead
     }
 
     /// Old routine names stay; quick-log workouts are named by what was done.
@@ -179,24 +203,42 @@ struct WorkoutDetailView: View {
     var body: some View {
         let bests = LiftStore.bestSetIDs(in: workout)
         List {
+            Section {
+                Text(summary(bests: bests.count))
+                    .font(.body).foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(workout.groups, id: \.exercise.id) { g in
                 // A single-exercise workout already uses the exercise as the
                 // navigation title; don't repeat it as an uppercase section header.
-                if workout.groups.count == 1 {
-                    Section { setRows(g.sets, bests: bests) }
-                } else {
-                    Section { setRows(g.sets, bests: bests) } header: {
-                        Text(g.exercise.name).textCase(nil)
+                Section { setRows(g.sets, bests: bests) } header: {
+                    // Redesign v2 frame 14: a 40 pt thumbnail with the exercise name.
+                    HStack(spacing: Theme.Spacing.s3) {
+                        ExerciseThumb(mediaRef: g.exercise.mediaRef, primary: g.exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+                        Text(g.exercise.name).font(.headline).foregroundStyle(Theme.Colors.textPrimary)
                     }
+                    .textCase(nil)
+                    .padding(.vertical, Theme.Spacing.s1)
                 }
             }
             if !workout.note.isEmpty { Section("Note") { Text(workout.note) } }
         }
+        .clearsBottomChrome()
         .navigationTitle(HistoryView.title(workout))
         .sheet(item: $editing) { s in
             SetEditorSheet(entry: s, title: s.exercise?.name ?? "", lastTime: nil, noLastText: nil) { _ = LiftStore.save(context) }
         }
     }
+    /// "52 min, 15 sets across 5 lifts, 2 bests." Counted, never decorative.
+    private func summary(bests: Int) -> String {
+        let minutes = Int(((workout.endedAt ?? workout.startedAt).timeIntervalSince(workout.startedAt) / 60).rounded())
+        let sets = workout.doneSets.filter { $0.kind != .warmup }.count
+        let lifts = workout.groups.count
+        var s = "\(minutes) min, \(sets) set\(sets == 1 ? "" : "s") across \(lifts) lift\(lifts == 1 ? "" : "s")"
+        if bests > 0 { s += ", \(bests) best\(bests == 1 ? "" : "s")" }
+        return s + "."
+    }
+
     private func setRows(_ sets: [SetEntry], bests: Set<UUID>) -> some View {
         ForEach(Array(sets.enumerated()), id: \.element.id) { i, s in
             Button { editing = s } label: {
@@ -205,10 +247,30 @@ struct WorkoutDetailView: View {
                     Text(LoadText.pair(weight: s.weight, unit: s.unit, reps: s.reps, kind: s.exercise?.loadKind ?? .loaded)).font(Theme.Fonts.setValue).foregroundStyle(Theme.Colors.textPrimary).monospacedDigit()
                     if s.kind != .working { Text(s.kind.label).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary) }
                     Spacer()
-                    if bests.contains(s.id) { Text("Best").font(.footnote.weight(.semibold)).foregroundStyle(Theme.Colors.accent) }
+                    if bests.contains(s.id) { Text("Best").font(.footnote.weight(.semibold)).foregroundStyle(Theme.Colors.accentText) }
                 }
                 .frame(minHeight: Theme.Size.groupedRow)
             }
         }
+    }
+}
+
+
+/// History rows (AC 140 / 151): up to three 44 pt thumbnails, overlapped, each with a
+/// canvas ring so the stack reads. Decorative; the row title names the lifts.
+struct StackedThumbs: View {
+    let exercises: [Exercise]
+    private let side = Theme.Size.thumb
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            ForEach(Array(Array(exercises.enumerated()).reversed()), id: \.offset) { i, ex in
+                ExerciseThumb(mediaRef: ex.mediaRef, primary: ex.primaryMuscles, side: side)
+                    .overlay(RoundedRectangle.smooth(Theme.Radius.thumb(side)).strokeBorder(Theme.Colors.bgCanvas, lineWidth: 2))
+                    .offset(x: CGFloat(i) * 14)
+            }
+        }
+        .frame(width: side + CGFloat(max(exercises.count - 1, 0)) * 14, height: side, alignment: .leading)
+        .accessibilityHidden(true)
     }
 }

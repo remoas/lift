@@ -9,6 +9,9 @@ struct SetRowView: View {
     var onTick: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// AC 141: set values 24 pt SF Pro Rounded at Large, scaled, capped.
+    @ScaledMetric(relativeTo: .title2) private var valueSize: CGFloat = 24
+    private var valueFont: Font { .system(size: min(valueSize, 44), weight: .bold, design: .rounded).monospacedDigit() }
 
     var body: some View {
         Group {
@@ -37,7 +40,7 @@ struct SetRowView: View {
         .padding(.horizontal, Theme.Spacing.s3)
         .background {
             if model.state == .current {
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(Theme.Colors.accentSoft)
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(Theme.Colors.accentSoft)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -66,21 +69,22 @@ struct SetRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                     if model.weightText == nil {
                         Text("Add weight").font(.body.weight(.semibold))
-                            .foregroundStyle(model.state == .current ? Theme.Colors.accent : Theme.Colors.textSecondary)
-                        Text("× \(model.reps)").font(Theme.Fonts.setValue)
+                            .foregroundStyle(model.state == .current ? Theme.Colors.accentText : Theme.Colors.textSecondary)
+                        Text("× \(model.reps)").font(valueFont)
                     } else if model.loadKind != .loaded {
                         // "Bodyweight × 12" or "BW + 25 lb × 8", never "0 lb × 12".
                         Text(LoadText.pair(weight: model.weight, unit: model.unit, reps: model.reps, kind: model.loadKind))
-                            .font(Theme.Fonts.setValue)
+                            .font(valueFont)
                     } else if let w = model.weightText {
-                        Text(w).font(Theme.Fonts.setValue)
+                        Text(w).font(valueFont)
                         Text(model.unit.symbol).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
-                        Text("× \(model.reps)").font(Theme.Fonts.setValue)
+                        Text("× \(model.reps)").font(valueFont)
                     }
                     if model.state == .best {
+                        // AC 144: accentText text, no fill.
                         Text("Best")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.Colors.accent)
+                            .foregroundStyle(Theme.Colors.accentText)
                             .padding(.leading, Theme.Spacing.s1)
                     }
                 }

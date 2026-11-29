@@ -22,6 +22,9 @@ struct FinishView: View {
     @FocusState private var noteFocused: Bool
     @State private var beaten: [Beaten] = []
     @State private var targetCount = 0
+    /// SE / mini class screens (safe-area height under 745 pt; iPhone 16 is ~760): the
+    /// layout tightens so every target row ends above the pinned Done (QA, SE finish).
+    @State private var shortScreen = false
 
     /// Health is written at Done (nothing is final before that).
     enum HealthLine: Equatable { case idle, ask, willSave, denied, unavailable }
@@ -30,6 +33,11 @@ struct FinishView: View {
         /// "Last time 110 × 8 · New best" (QA quick-log 12): New best only for an all-time best.
         var detail: String {
             [lastTop.map { "Last time \($0)" }, isAllTimeBest ? "New best" : nil].compactMap { $0 }.joined(separator: " · ")
+        }
+        /// "180 lb × 9 · last time 180 lb × 8" (the result never splits).
+        var compactDetail: String {
+            let result = best.replacingOccurrences(of: " ", with: "\u{00A0}")
+            return [result, lastTop.map { "last time \($0)" }].compactMap { $0 }.joined(separator: " · ")
         }
         let id: UUID
         let exercise: Exercise
@@ -56,35 +64,61 @@ struct FinishView: View {
                 Text(eyebrow).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                 Text("\(workout.startedAt.formatted(.dateTime.weekday(.wide))), done.").font(Theme.Fonts.display).foregroundStyle(Theme.Colors.textPrimary)
                 lede.font(.body).foregroundStyle(Theme.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
+                // QA S8: the quiet Health link sits with the lede so it's never under Done.
+                healthLine
                 if isPending, unlogged > 0 {
                     Button("Back to workout", action: onBack)
-                        .buttonStyle(TextActionStyle())
+                        .buttonStyle(TextActionStyle(neutral: true))
                         .frame(minHeight: Theme.Size.hit)
                 }
 
+                let bests = beaten.filter(\.isAllTimeBest)
+                if !bests.isEmpty, !shortScreen {
+                    // AC 150: new bests on accentSoft with accentText, never a second Ember fill.
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                        Label(bests.count == 1 ? "1 new best" : "\(bests.count) new bests", systemImage: "trophy.fill")
+                            .font(.headline)
+                            .foregroundStyle(Theme.Colors.accentText)
+                        // QA S8: the card is a one-line count; each target row says "New best",
+                        // so the target list stays above Done.
+                    }
+                    .padding(Theme.Spacing.s4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.Colors.accentSoft, in: .continuous(Theme.Radius.card))
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, Theme.Spacing.s3)
+                }
+
                 if !beaten.isEmpty {
-                    section("Targets beaten") {
+                    section(shortScreen && !bests.isEmpty ? "Targets beaten · \(bests.count) new best\(bests.count == 1 ? "" : "s")" : "Targets beaten") {
+                        // Redesign v2: one orange on Finish (Done), so no bar here.
                         ForEach(Array(beaten.enumerated()), id: \.element.id) { i, b in
-                            row {
-                                HStack(spacing: 0) {
-                                    Text("\(b.exercise.name), ")
-                                    if i == 0 { Text(b.best).theBar() } else { Text(b.best) }
-                                }
-                                .font(.body.monospacedDigit())
-                                .padding(.bottom, i == 0 ? Theme.Spacing.s1 : 0)
-                            } detail: { b.detail }
+                            // QA S8 (1b1e3ca): two single lines per row so five targets clear
+                            // Done: the name, then "180 lb × 9 · last time 180 lb × 8". A new
+                            // best swaps the tick for a trophy glyph (accentText, not a fill).
+                            row(exercise: b.exercise, last: i == beaten.count - 1, compact: true,
+                                newBest: b.isAllTimeBest) {
+                                Text(b.exercise.name)
+                                    .font(.body)
+                                    .lineLimit(1).minimumScaleFactor(0.85)
+                            } detail: { b.compactDetail }
                         }
                     }
                 }
 
                 if !loggedGroups.isEmpty {
                     section("Volume") {
-                        row { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
+                        row(last: true) { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
                     }
                 }
 
-                healthLine.padding(.top, Theme.Spacing.s2)
-
+                if shortScreen, !noting {
+                    // On a short screen the note link scrolls with the content, so the pinned
+                    // bar is only Done and the targets clear it.
+                    Button("Add a note") { noting = true; noteFocused = true }
+                        .buttonStyle(TextActionStyle(secondary: true))
+                        .padding(.top, Theme.Spacing.s2)
+                }
                 if noting {
                     TextField("Note for this workout", text: Binding(get: { workout.note }, set: { workout.note = $0 }), axis: .vertical)
                         .focused($noteFocused)
@@ -95,14 +129,17 @@ struct FinishView: View {
                 }
             }
             .screenMargins()
-            .padding(.top, Theme.Spacing.s7)
-            .padding(.bottom, Theme.Spacing.s6)
+            // QA S8: a shorter top so five beaten targets clear the pinned Done.
+            .padding(.top, shortScreen ? Theme.Spacing.s3 : Theme.Spacing.s4)
+            .padding(.bottom, shortScreen ? Theme.Spacing.s3 : Theme.Spacing.s6)
         }
         .background(Theme.Colors.bgCanvas)
+        .fixtureScrollEnd()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Button("Done", action: done).buttonStyle(PrimaryButtonStyle())
-                if !noting {
+                // QA S9: leaving sets behind reads as such.
+                Button(isPending && unlogged > 0 ? "Finish anyway" : "Done", action: done).buttonStyle(PrimaryButtonStyle())
+                if !noting, !shortScreen {
                     Button("Add a note") { noting = true; noteFocused = true }.buttonStyle(TextActionStyle(secondary: true))
                 }
             }
@@ -113,6 +150,13 @@ struct FinishView: View {
                 Theme.Colors.bgCanvas
                     .overlay(alignment: .top) { Divider().overlay(Theme.Colors.separator) }
                     .ignoresSafeArea(edges: .bottom)
+            }
+        }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { shortScreen = geo.size.height < 745 }
+                    .onChange(of: geo.size.height) { _, h in shortScreen = h < 745 }
             }
         }
         .onAppear(perform: prepare)
@@ -135,7 +179,7 @@ struct FinishView: View {
             Text("First time on these. Next time, they're your numbers to beat.")
         } else {
             Text("\(beaten.count) of \(targetCount)").fontWeight(.semibold).foregroundColor(Theme.Colors.textPrimary)
-                + Text(" targets beaten.")
+                + Text(" targets beaten") + Text(comparison)
         }
     }
 
@@ -150,6 +194,13 @@ struct FinishView: View {
         return any ? total : nil
     }
 
+    /// QA nit 7 / AC 150: the happy-path lede compares with the last time.
+    private var comparison: String {
+        guard let prev = previousVolumeKg, prev > 0 else { return "." }
+        let word = workout.volumeKg >= prev ? "up" : "down"
+        return ", \(volumeText(workout.volumeKg)) moved, \(word) from \(volumeNumber(prev)) last time."
+    }
+
     private var volumeDetail: String {
         guard let prev = previousVolumeKg, prev > 0 else { return "First time on these, so this is the number to beat" }
         let word = workout.volumeKg >= prev ? "Up" : "Down"
@@ -162,7 +213,7 @@ struct FinishView: View {
             Label("Saves to Apple Health when you tap Done", systemImage: "heart").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
         case .ask:
             HStack(spacing: Theme.Spacing.s4) {
-                Button("Save workouts to Apple Health") { Task { await askHealth() } }.buttonStyle(TextActionStyle())
+                Button("Save workouts to Apple Health") { Task { await askHealth() } }.buttonStyle(TextActionStyle(neutral: true))
                 Button("Not now") { settings.healthEnabled = false; health = .idle }
                     .buttonStyle(TextActionStyle(secondary: true))
             }
@@ -181,18 +232,36 @@ struct FinishView: View {
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).sectionLabel().padding(.bottom, Theme.Spacing.s2)
-            content()
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .padding(.horizontal, Theme.Spacing.s4)
+                .cardSurface()
         }
-        .padding(.top, Theme.Spacing.section - Theme.Spacing.s3)
+        .padding(.top, shortScreen ? Theme.Spacing.s2 : Theme.Spacing.section - Theme.Spacing.s3)
     }
 
-    private func row<Title: View>(@ViewBuilder title: () -> Title, detail: () -> String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            title().foregroundStyle(Theme.Colors.textPrimary)
-            Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+    private func row<Title: View>(exercise: Exercise? = nil, last: Bool = false, compact: Bool = false, newBest: Bool = false,
+                                  @ViewBuilder title: () -> Title, detail: () -> String) -> some View {
+        HStack(spacing: Theme.Spacing.s3) {
+            if let exercise {
+                ExerciseThumb(mediaRef: exercise.mediaRef, primary: exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title().foregroundStyle(Theme.Colors.textPrimary)
+                Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                    .lineLimit(compact ? 1 : nil).minimumScaleFactor(compact ? 0.85 : 1)
+            }
+            if exercise != nil {
+                Spacer(minLength: 0)
+                // AC 150: Targets with thumbnail, result and tick.
+                Image(systemName: newBest ? "trophy.circle.fill" : "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(newBest ? Theme.Colors.accentText : Theme.Colors.textPrimary)
+                    .accessibilityLabel(newBest ? "Target beaten, new best" : "Target beaten")
+            }
         }
+        .padding(.vertical, compact ? Theme.Spacing.s2 : Theme.Spacing.s3)
         .frame(maxWidth: .infinity, minHeight: Theme.Size.setRow, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.Colors.separator).frame(height: 0.5) } }
     }
 
     // MARK: Logic
@@ -277,7 +346,10 @@ enum HealthSync {
                 workout.healthKitID = hk.uuidString
                 _ = LiftStore.save(context)
             case .failed:
-                toasts?.show("Couldn't save to Apple Health. Your workout is safe in Lift.")
+                // AC 155 / frame 20: a reason, reassurance, and Retry.
+                toasts?.show("Couldn't save to Apple Health. Your workout is safe in Lift.", action: "Retry", undo: {
+                    HealthSync.save(workout, context: context, toasts: toasts)
+                })
             case .denied:
                 toasts?.show("Apple Health is off for Lift. Turn it on in Settings.")
             case .unavailable:

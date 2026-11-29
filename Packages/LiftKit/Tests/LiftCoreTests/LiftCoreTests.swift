@@ -152,6 +152,42 @@ final class PlateTests: XCTestCase {
         let home = PlateSet(unit: .kg, bar: 15, plates: [10, 5])
         XCTAssertEqual(PlateCalculator.load(target: 45, using: home).perSide, [10, 5])
     }
+
+    /// Redesign v2: greedy stopped at 25 + nothing; 10 + 10 + 10 is exact.
+    func testCustomSetIsExactWhenGreedyIsNot() {
+        let set = PlateSet(unit: .lb, bar: 45, plates: [45, 25, 10])
+        let l = PlateCalculator.load(target: 105, using: set)
+        XCTAssertTrue(l.isExact)
+        XCTAssertEqual(l.perSide, [10, 10, 10])
+        XCTAssertEqual(WeightText.plateLine(target: 105, plates: set), "45 lb bar · 10 + 10 + 10 a side")
+    }
+
+    func testFewestPlatesAndHeaviestFirst() {
+        let set = PlateSet(unit: .kg, bar: 20, plates: [20, 15, 10])
+        // 25 a side: 15 + 10 (greedy 20 then stuck at 5).
+        XCTAssertEqual(PlateCalculator.load(target: 70, using: set).perSide, [15, 10])
+    }
+
+    func testClosestNeverAboveTargetAndNeverBelowGreedy() {
+        let set = PlateSet(unit: .lb, bar: 45, plates: [45, 25, 10])
+        // 52 a side can't be made; the heaviest load under it is 50 (25 + 25 or 10 × 5) → 145.
+        let l = PlateCalculator.load(target: 149, using: set)
+        XCTAssertFalse(l.isExact)
+        XCTAssertEqual(l.loaded, 145)
+        XCTAssertEqual(l.perSide, [25, 25])
+        XCTAssertEqual(WeightText.plateLine(target: 149, plates: set), "Closest: 145 lb")
+    }
+
+    func testHeavyLoadsAndKgCopy() {
+        XCTAssertEqual(PlateCalculator.load(target: 585, using: .standardLb).perSide, Array(repeating: 45, count: 6))
+        XCTAssertEqual(PlateCalculator.load(target: 675, using: .standardLb).perSide.count, 7)
+        XCTAssertEqual(WeightText.plateLine(target: 102.5, plates: .standardKg), "20 kg bar · 25 + 15 + 1.25 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 20, plates: .standardKg), "Just the bar")
+        // Past 6 a side the caption groups (AC 146).
+        XCTAssertEqual(WeightText.plateLine(target: 675, plates: .standardLb), "45 lb bar · 45 × 7 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 605, plates: .standardLb), "45 lb bar · 45 × 6 + 10 a side")
+        XCTAssertEqual(WeightText.plateLine(target: 585, plates: .standardLb), "45 lb bar · 45 + 45 + 45 + 45 + 45 + 45 a side")
+    }
 }
 
 final class CSVTests: XCTestCase {
@@ -300,5 +336,25 @@ final class LibraryTests: XCTestCase {
         let lib = try ExerciseLibrary.decode(Data(json.utf8))
         XCTAssertEqual(lib.version, 7)
         XCTAssertNil(lib.exercises[0].restSeconds)
+    }
+}
+
+final class LicensedMediaTests: XCTestCase {
+    /// Ben, 28 Nov 2026 2:48pm: Grok clips are cleared as imagery once they
+    /// keep C2PA and show "Created with Grok". The policy flag can still hide them.
+    func testCC0AndGrokClipsAreImageryWhenTheFlagIsOn() {
+        XCTAssertTrue(ExerciseMedia(key: "still:dips")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "hold:plank")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)      // CC0
+        XCTAssertFalse(ExerciseMedia(key: "video:barbell-curl")!.isGrokClip)
+        XCTAssertTrue(ExerciseMedia(key: "video:bench-press")!.isGrokClip)
+        XCTAssertTrue(MediaPolicy.showGrokImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)
+        XCTAssertEqual(LicensedMedia.videos.count, 57)
+        XCTAssertEqual(LicensedMedia.grok.count, 131)
+        MediaPolicy.showGrokImagery = false
+        XCTAssertFalse(ExerciseMedia(key: "video:bench-press")!.isLicensedImagery)
+        XCTAssertTrue(ExerciseMedia(key: "video:barbell-curl")!.isLicensedImagery)
+        MediaPolicy.showGrokImagery = true
     }
 }

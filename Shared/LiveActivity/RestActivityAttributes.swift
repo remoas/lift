@@ -34,12 +34,18 @@ struct RestActivityAttributes: ActivityAttributes {
         /// Last logged set for the muted "Last:" line (may differ from the stepper / target).
         var lastWeight: Double? = nil
         var lastReps: Int? = nil
+        /// Spec v2 AC 157/158: the library mediaRef ("video:bench-press") of a licensed
+        /// image; the extension draws its own bundled square thumb. Nil → symbol tile.
+        var mediaKey: String? = nil
+        /// SF Symbol for the no-media tile (the muscle region's).
+        var symbol: String? = nil
 
         init(exercise: String, setNumber: Int? = nil, weight: Double, unit: WeightUnit, reps: Int,
              bodyweight: Bool = false, kind: LoadKind = .loaded, start: Date, end: Date,
              over: Bool = false, highlight: Bool = false, phase: RestActivityPhase = .resting,
              targetWeight: Double? = nil, targetReps: Int? = nil, needsWeight: Bool = false,
-             lastWeight: Double? = nil, lastReps: Int? = nil) {
+             lastWeight: Double? = nil, lastReps: Int? = nil,
+             mediaKey: String? = nil, symbol: String? = nil) {
             self.exercise = exercise
             self.setNumber = setNumber
             self.weight = weight
@@ -57,6 +63,8 @@ struct RestActivityAttributes: ActivityAttributes {
             self.needsWeight = needsWeight
             self.lastWeight = lastWeight
             self.lastReps = lastReps
+            self.mediaKey = mediaKey
+            self.symbol = symbol
         }
 
         var loadKind: LoadKind { kind }
@@ -67,6 +75,10 @@ struct RestActivityAttributes: ActivityAttributes {
         var beat: String? {
             guard let tw = targetWeight, let tr = targetReps else { return nil }
             return LoadText.beat(weight: tw, unit: unit, reps: tr, kind: kind)
+        }
+        /// "{load} · Beat {target}" for Ready (AC 157).
+        var readyLine: String {
+            RestActivityText.ready(weight: weight, unit: unit, kind: kind, beat: beat)
         }
         var compactTrailing: String {
             LoadText.compactTrailing(weight: weight, unit: unit, reps: reps, kind: kind)

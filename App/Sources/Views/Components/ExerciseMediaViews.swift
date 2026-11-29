@@ -2,46 +2,6 @@ import SwiftUI
 import AVKit
 import LiftCore
 
-/// Loads vendored media from the app bundle (ExerciseMedia/…). Never the network.
-enum MediaStore {
-    private static let cache = NSCache<NSString, UIImage>()
-
-    static func url(_ relative: String) -> URL? {
-        Bundle.main.url(forResource: "ExerciseMedia/" + relative, withExtension: nil)
-    }
-
-    /// "video/leg-press.mp4" → "posters/leg-press-thumb.jpg" (or "-end.jpg").
-    static func posterURL(_ videoFile: String, kind: String) -> URL? {
-        let name = ((videoFile as NSString).lastPathComponent as NSString).deletingPathExtension
-        return url("posters/\(name)-\(kind).jpg")
-    }
-
-    /// Downsampled image for lists; full images are decoded only on detail.
-    static func thumbnail(for media: ExerciseMedia, side: CGFloat) async -> UIImage? {
-        let key = "\(media.files.first ?? "")@\(Int(side))" as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        let scale = await MainActor.run { UIScreen.main.scale }
-        let size = CGSize(width: side * scale, height: side * scale)
-        let image: UIImage?
-        if let still = media.thumbnail, let url = url(still) {
-            image = await UIImage(contentsOfFile: url.path)?.byPreparingThumbnail(ofSize: size)
-        } else if case .video(let file) = media, let poster = posterURL(file, kind: "thumb") {
-            // Bundled poster (frame at 1 s). The simulator's video decoder can return
-            // a solid green frame from AVAssetImageGenerator, so never rely on it here.
-            image = await UIImage(contentsOfFile: poster.path)?.byPreparingThumbnail(ofSize: size)
-        } else if case .video(let file) = media, let url = url(file) {
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = size
-            image = (try? await gen.image(at: CMTime(seconds: 0.5, preferredTimescale: 600)).image).map(UIImage.init(cgImage:))
-        } else {
-            image = nil
-        }
-        if let image { cache.setObject(image, forKey: key) }
-        return image
-    }
-}
-
 /// List tile: the exercise's still, or a muscle-region glyph on a tinted tile.
 struct ExerciseThumb: View {
     let mediaRef: String?
@@ -49,331 +9,194 @@ struct ExerciseThumb: View {
     var side: CGFloat = Theme.Size.thumb
 
     @State private var image: UIImage?
+    @State private var failed = false
 
-    private var media: ExerciseMedia? { mediaRef.flatMap(ExerciseMedia.init(key:)) }
+    /// Redesign v2: only licensed imagery (CC0 stills and CC0 clips) becomes a
+    /// thumbnail; a generated clip shows the region tile instead.
+    private var media: ExerciseMedia? {
+        mediaRef.flatMap(ExerciseMedia.init(key:)).flatMap { $0.isLicensedImagery ? $0 : nil }
+    }
+    private var radius: CGFloat { Theme.Radius.thumb(side) }
 
     var body: some View {
         ZStack {
-            // Neutral placeholder: Ember is only for the one primary and the bar (qa-search Should 3).
-            RoundedRectangle.smooth(Theme.Radius.control).fill(Theme.Colors.bgSunken)
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
                     .transition(.opacity)
+            } else if media != nil, !failed {
+                // Skeleton while the licensed frame decodes (no glyph flash).
+                RoundedRectangle.smooth(radius).fill(Theme.Colors.bgSunken)
             } else {
-                Image(systemName: "figure.strengthtraining.traditional")
-                    .font(.system(size: side * 0.45, weight: .medium))
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                // Spec v2 AC 140: no-media symbol tile on accentSoft, textPrimary ink,
+                // same size and radius as a photo; the symbol is the muscle region's.
+                RoundedRectangle.smooth(radius).fill(Theme.Colors.accentSoft)
+                Image(systemName: Theme.Symbols.region(primary.first?.region))
+                    .font(.system(size: side * 0.42, weight: .medium))
+                    .foregroundStyle(Theme.Colors.textPrimary)
             }
         }
         .frame(width: side, height: side)
-        .clipShape(.continuous(Theme.Radius.control))
+        .clipShape(.continuous(radius))
         .accessibilityHidden(true)
         .task(id: mediaRef) {
             guard let media else { image = nil; return }
             image = await MediaStore.thumbnail(for: media, side: side)
+            failed = image == nil
         }
     }
 }
 
-/// §3.8 exercise media header (frames 24a–24e). Inset 20, radius 16, 3:2.
-/// Collapses entirely with no media or after 8 s without it (AC 49–54).
-struct ExerciseMediaHeader: View {
+/// AC 152: the exercise detail hero. Full-bleed 4:3 (393 × 295 pt on a 6.1" phone,
+/// running under the status bar) from the re-extracted frame, with a 48 pt play that
+/// opens the clip viewer (AC 149). Stills show the start position; a tap shows the end.
+/// The frame is always bundled, so the hero never waits on a clip (MediaStore).
+struct ExerciseHero: View {
     let media: ExerciseMedia
-    /// Reports whether the header is showing, so the screen can move the range control.
-    var onVisibilityChange: (Bool) -> Void = { _ in }
 
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var phase: Phase = .loading
-    @State private var start: UIImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var image: UIImage?
     @State private var end: UIImage?
     @State private var showEnd = false
-    @State private var drag: CGFloat?
-    @State private var player: AVQueuePlayer?
-    @State private var looper: AVPlayerLooper?
-    @State private var playing = false
-    @State private var poster: UIImage?
+    @State private var clip: MediaStore.ClipState?
+    @State private var showClip = false
 
-    enum Phase: Equatable { case loading, ready, collapsed }
-
-    private var reduceMotion: Bool {
-        #if DEBUG
-        if Fixtures.mediaMode == .reduceMotion { return true }
-        #endif
-        return systemReduceMotion
-    }
+    static let aspect: CGFloat = 4.0 / 3.0
 
     var body: some View {
-        Group {
-            if phase != .collapsed {
-                // The 3:2 box sets the size; content can never widen it, so the
-                // radius-16 clip and the Play pill stay on the media (QA 5).
-                Color.clear
-                    .aspectRatio(Theme.Size.mediaAspect, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .overlay {
-                        ZStack {
-                            Theme.Colors.bgSunken
-                            if phase == .loading { MediaSkeleton(animated: !reduceMotion) } else { content }
-                        }
-                    }
-                    .clipShape(.continuous(Theme.Radius.media))
-                .contentShape(.continuous(Theme.Radius.media))
-            }
-        }
-        .task(id: media) { await load() }
-        .onChange(of: phase) { _, p in onVisibilityChange(p != .collapsed) }
-        .onChange(of: scenePhase) { _, s in if s != .active { pause() } }
-        .onDisappear { pause() }   // scrolled off-screen (List rows are lazy) or navigated away
-    }
-
-    // MARK: Loading
-
-    private func load() async {
-        phase = .loading
-        #if DEBUG
-        if Fixtures.mediaMode == .loading { return }        // frame 24d holds the skeleton
-        #endif
-        // Collapse as if there were no media after 8 s (AC 52/53).
-        let timeout = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(Theme.Size.mediaLoadTimeout))
-            if !Task.isCancelled, phase == .loading { phase = .collapsed }
-        }
-        let ok: Bool
-        switch media {
-        case .stills(let a, let b):
-            async let s = decode(a), e = decode(b)
-            (start, end) = await (s, e)
-            ok = start != nil && end != nil
-        case .hold(let a):
-            start = await decode(a); end = start
-            ok = start != nil
-        case .video(let file):
-            ok = await prepareVideo(file)
-        }
-        timeout.cancel()
-        guard phase == .loading else { return }
-        withAnimation(reduceMotion ? nil : Theme.Motion.crossfade) { phase = ok ? .ready : .collapsed }
-        if ok, case .video = media, !reduceMotion, !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            // Wait for the row → detail zoom to settle (springZoom ≈ 0.5 s) before autoplay.
-            try? await Task.sleep(for: .milliseconds(550))
-            guard !Task.isCancelled, phase == .ready else { return }
-            play()
-        }
-    }
-
-    private func decode(_ file: String) async -> UIImage? {
-        guard let url = MediaStore.url(file) else { return nil }
-        return await Task.detached(priority: .userInitiated) { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }.value
-    }
-
-    /// Video-only composition: the audio track is stripped, so there is no
-    /// audio and the shared audio session is never touched (AC 50).
-    private func prepareVideo(_ file: String) async -> Bool {
-        guard let url = MediaStore.url(file) else { return false }
-        let asset = AVURLAsset(url: url)
-        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let duration = try? await asset.load(.duration) else { return false }
-        let comp = AVMutableComposition()
-        guard let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              (try? v.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: track, at: .zero)) != nil else { return false }
-        v.preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
-        let q = AVQueuePlayer()
-        q.isMuted = true
-        q.preventsDisplaySleepDuringVideoPlayback = false
-        q.audiovisualBackgroundPlaybackPolicy = .pauses
-        looper = AVPlayerLooper(player: q, templateItem: AVPlayerItem(asset: comp))
-        player = q
-        // End frame for Reduce Motion (it rests on the End still): bundled poster first.
-        if let url = MediaStore.posterURL(file, kind: "end"),
-           let img = await Task.detached(priority: .userInitiated, operation: { UIImage(contentsOfFile: url.path)?.preparingForDisplay() }).value {
-            poster = img
-            return true
-        }
-        let gen = AVAssetImageGenerator(asset: asset)
-        gen.appliesPreferredTrackTransform = true
-        gen.maximumSize = CGSize(width: 1200, height: 1200)
-        let endTime = CMTimeSubtract(duration, CMTime(value: 1, timescale: 10))
-        poster = (try? await gen.image(at: endTime).image).map(UIImage.init(cgImage:))
-        return true
-    }
-
-    // MARK: Content
-
-    @ViewBuilder private var content: some View {
-        switch media {
-        case .stills, .hold:
-            stills
-        case .video:
-            video
-        }
-    }
-
-    private var stills: some View {
-        GeometryReader { geo in
-            let progress: CGFloat = drag.map { min(max($0, 0), 1) } ?? (showEnd ? 1 : 0)
-            ZStack(alignment: .bottom) {
-                image(start)
-                image(end).opacity(progress)
-                if case .stills = media {
-                    StillsPill(showEnd: Binding(get: { showEnd }, set: { set($0) }))
-                        .padding(.bottom, 10)
-                }
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .contentShape(Rectangle())
-            .onTapGesture { set(!showEnd) }
-            .gesture(DragGesture(minimumDistance: 8).onChanged { g in
-                guard case .stills = media else { return }
-                let base: CGFloat = showEnd ? 1 : 0
-                drag = base + g.translation.width / max(geo.size.width * 0.6, 1) * (showEnd ? 1 : 1)
-            }.onEnded { _ in
-                let target = (drag ?? 0) >= 0.5
-                withAnimation(reduceMotion ? Theme.Motion.crossfade : .snappy) { drag = nil; set(target) }
-            })
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Demonstration, \(showEnd ? "end" : "start") position")
-    }
-
-    private func set(_ end: Bool) {
-        guard end != showEnd else { return }
-        Haptics.step()
-        withAnimation(Theme.Motion.crossfade) { showEnd = end }
-    }
-
-    private var video: some View {
-        // Color.clear takes exactly the media box; a scaled-to-fill poster used to
-        // widen the ZStack, pushing the pill off the visible left edge (QA run 2 #5c).
         Color.clear
+            .aspectRatio(Self.aspect, contentMode: .fit)
+            .frame(maxWidth: .infinity)
             .overlay {
                 ZStack {
-                    if let player {
-                        PlayerLayerView(player: player)
-                            .opacity(reduceMotion && !playing ? 0 : 1)
+                    Theme.Colors.bgSunken
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .transition(.opacity)
                     }
-                    if reduceMotion, !playing {
-                        image(poster)
+                    if let end {
+                        Image(uiImage: end).resizable().scaledToFill()
+                            .opacity(showEnd ? 1 : 0)
                     }
                 }
             }
             .clipped()
-            .overlay(alignment: .bottomLeading) { playButton }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+            .overlay { centre }
+            .overlay(alignment: .bottomLeading) { caption }
+            .contentShape(Rectangle())
+            .onTapGesture { tap() }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(accessibilityText)
+            .task(id: media) { await load() }
+            .fullScreenCover(isPresented: $showClip) {
+                ClipViewer(media: media, onClose: { showClip = false })
+            }
+            #if DEBUG
+            .onAppear {
+                if ["24h-clip-credit", "10-clip-credit"].contains(Fixtures.requested) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showClip = true }
+                }
+            }
+            #endif
     }
 
-    private var playButton: some View {
-            Button(action: toggle) {
-                if reduceMotion && !playing {
-                    Label("Play", systemImage: "play.fill")
-                        .font(.body.weight(.semibold))
-                        .padding(.horizontal, Theme.Spacing.s4)
-                        .frame(minHeight: Theme.Size.hit)
-                        .background(.ultraThinMaterial, in: Capsule())
-                } else {
-                    Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: Theme.Size.hit, height: Theme.Size.hit)
-                        .background(.ultraThinMaterial, in: Circle())
-                }
+    private var isClipReady: Bool {
+        if case .ready = clip { return true }
+        return false
+    }
+
+    @ViewBuilder private var centre: some View {
+        if case .video = media, isClipReady {
+            Button { showClip = true } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .frame(width: 48, height: 48)
+                    .background(.ultraThinMaterial, in: Circle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.Colors.textPrimary)
-            .padding(.leading, 10)
-            .padding(.bottom, 10)
-            .accessibilityLabel(playing ? "Pause demonstration" : "Play demonstration")
-    }
-
-    private func image(_ img: UIImage?) -> some View {
-        Group {
-            if let img { Image(uiImage: img).resizable().scaledToFill() } else { Color.clear }
+            .accessibilityLabel("Play form clip")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
     }
 
-    // MARK: Playback
-
-    private func toggle() { playing ? pause() : play() }
-
-    private func play() {
-        guard let player else { return }
-        if reduceMotion {
-            // Plays the loop once, then rests on the End still.
-            looper?.disableLooping()
-            NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main) { _ in
-                MainActor.assumeIsolated { withAnimation(Theme.Motion.crossfade) { playing = false } }
-            }
-            player.seek(to: .zero)
-        }
-        player.play()
-        withAnimation(Theme.Motion.crossfade) { playing = true }
-    }
-
-    private func pause() {
-        player?.pause()
-        playing = false
-    }
-}
-
-/// "Start | End" glass pill, 44 pt tall, each segment ≥ 64 pt.
-private struct StillsPill: View {
-    @Binding var showEnd: Bool
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment("Start", selected: !showEnd) { showEnd = false }
-            segment("End", selected: showEnd) { showEnd = true }
-        }
-        .padding(4)
-        .background(.ultraThinMaterial, in: Capsule())
-        .accessibilityElement(children: .contain)
-    }
-
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
+    /// Quiet states only: the frame stays; no spinner, no error.
+    @ViewBuilder private var caption: some View {
+        if case .video = media, clip == .downloading {
+            Text("Downloading form clips")
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.Colors.textPrimary)
-                .frame(minWidth: 64, minHeight: Theme.Size.hit - 8)
-                .background {
-                    if selected { Capsule().fill(Theme.Colors.bgRaised).matchedGeometryEffect(id: "sel", in: ns) }
-                }
+                .padding(.horizontal, Theme.Spacing.s3)
+                .frame(minHeight: 32)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(Theme.Spacing.s3)
+        } else if case .stills = media, end != nil {
+            Text(showEnd ? "End" : "Start")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .padding(.horizontal, Theme.Spacing.s3)
+                .frame(minHeight: 32)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(Theme.Spacing.s3)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var accessibilityText: String {
+        switch media {
+        case .video: return "Form clip frame"
+        case .stills: return "Demonstration, \(showEnd ? "end" : "start") position"
+        case .hold: return "Demonstration"
+        }
+    }
+
+    private func tap() {
+        switch media {
+        case .video: if isClipReady { showClip = true }
+        case .stills:
+            guard end != nil else { return }
+            Haptics.step()
+            withAnimation(reduceMotion ? Theme.Motion.fadeReduced : Theme.Motion.crossfade) { showEnd.toggle() }
+        case .hold: break
+        }
+    }
+
+    private func load() async {
+        let img = await MediaStore.hero(for: media)
+        withAnimation(reduceMotion ? nil : Theme.Motion.crossfade) { image = img }
+        end = await MediaStore.endStill(for: media)
+        if case .video = media {
+            clip = await MediaStore.clip(for: media)
+            if clip == .downloading { await MediaStore.prefetch([media]) ; clip = await MediaStore.clip(for: media) }
+        }
     }
 }
 
-/// Skeleton at the final 3:2 size; a soft shimmer ≤ 1.2 s per cycle, static under Reduce Motion.
-private struct MediaSkeleton: View {
-    let animated: Bool
-    @State private var x: CGFloat = -1
+/// AC 153: no media. Standard nav, a 56 pt symbol tile, the name, and the
+/// equipment · muscle line. Never an empty hero, never a collapsed blank.
+struct CompactExerciseHeader: View {
+    let exercise: Exercise
 
     var body: some View {
-        GeometryReader { geo in
-            Theme.Colors.bgSunken
-                .overlay {
-                    if animated {
-                        LinearGradient(colors: [.clear, Theme.Colors.bgRaised.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: geo.size.width * 0.5)
-                            .offset(x: x * geo.size.width)
-                    }
-                }
-                .clipped()
+        HStack(alignment: .center, spacing: Theme.Spacing.s4) {
+            ExerciseThumb(mediaRef: nil, primary: exercise.primaryMuscles, side: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exercise.name).font(Theme.Fonts.title).foregroundStyle(Theme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ExerciseHeaderText.detail(exercise)).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+            }
         }
-        .onAppear {
-            guard animated else { return }
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: false)) { x = 1 }
-        }
-        .accessibilityLabel("Loading demonstration")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+enum ExerciseHeaderText {
+    /// "Barbell · Mid chest"
+    @MainActor static func detail(_ ex: Exercise) -> String {
+        [ex.equipment.label, ex.primaryMuscles.first?.label].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
 /// AVPlayerLayer without system controls (no route/volume UI).
-private struct PlayerLayerView: UIViewRepresentable {
+struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
