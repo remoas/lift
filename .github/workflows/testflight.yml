@@ -38,7 +38,7 @@ concurrency:
 jobs:
   archive:
     if: github.repository == 'remoas/lift' && github.actor == 'remoas' && inputs.archive
-    runs-on: macos-15
+    runs-on: macos-26   # ba-package needs a macOS 26 system framework (ManagedBackgroundAssetsHelper)
     timeout-minutes: 60
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -176,10 +176,12 @@ jobs:
           echo "131/131 OK"
       - name: Package (xcrun ba-package)
         run: |
+          set -o pipefail
           for p in form-clips-core form-clips-library; do
             (cd packs/$p && xcrun ba-package Manifest.json -o ../../build/packs/$p.aar) 2>&1 | tee -a tf-logs/ba-package.log
           done
           ls -la build/packs | tee tf-logs/packs-ls.txt
+          [ -s build/packs/form-clips-core.aar ] && [ -s build/packs/form-clips-library.aar ] || { echo "ba-package produced no archive"; exit 1; }
       - name: Unpack and compare (best effort)
         continue-on-error: true
         run: |
