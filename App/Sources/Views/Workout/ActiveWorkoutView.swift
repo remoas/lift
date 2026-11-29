@@ -222,16 +222,14 @@ struct ActiveWorkoutView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(animated ? 450 : 150))
             // QA nit (AX XL): a minimal scroll left "Started 12:07" half under the
-            // Dynamic Island. At accessibility sizes snap the current exercise's card
-            // to the top first, then make sure its current set is in view.
-            if typeSize.isAccessibilitySize,
-               let ex = session.groups.first(where: { $0.sets.contains { $0.id == id } })?.exercise {
-                proxy.scrollTo(ex.id, anchor: .top)
-            }
+            // Dynamic Island. At accessibility sizes put the current set at the bottom
+            // of the visible list instead, so the rows above it fill the screen and
+            // the Started line scrolls fully away rather than stopping under the Island.
+            let anchor: UnitPoint? = typeSize.isAccessibilitySize ? .bottom : nil
             if animated, !reduceMotion {
-                withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(id, anchor: nil) }
+                withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(id, anchor: anchor) }
             } else {
-                proxy.scrollTo(id, anchor: nil)
+                proxy.scrollTo(id, anchor: anchor)
             }
         }
     }
@@ -240,7 +238,6 @@ struct ActiveWorkoutView: View {
     private func exerciseSection(_ ex: Exercise, sets: [SetEntry], session: WorkoutSession) -> some View {
         Section {
             header(ex, sets: sets, session: session)
-                .id(ex.id)
                 .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s2))
                 .listRowSeparator(.hidden)
                 .listRowBackground(CardSegment(position: .top))
