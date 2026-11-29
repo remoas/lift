@@ -18,7 +18,12 @@ struct LiveActivityGallery: View {
                         "la-island-compact-resting", "la-island-compact-ready", "la-island-minimal-resting",
                         "la-island-minimal-ready", "la-island-expanded-resting", "la-island-expanded-ready",
                         "la-island-expanded-ready-bw", "la-island-compact-ready-belt",
-                        "la-lock-ready-bw-missed", "la-island-expanded-ready-bw-missed"]
+                        "la-lock-ready-bw-missed", "la-island-expanded-ready-bw-missed",
+                        "la-lock-resting-no-media", "la-island-expanded-no-media"]
+
+    /// Spec v2 AC 157/158: the library's media for the gallery's exercises.
+    private static let media = ["Barbell Bench Press": "video:bench-press", "Pull-Up": "video:pullups",
+                                "Assisted Pull-Up": "video:assisted-pull-up"]
 
     private func state(name: String = "Barbell Bench Press", set: Int? = 3, weight: Double = 185, reps: Int = 9,
                        kind: LoadKind = .loaded, over: Bool = false, highlight: Bool = false,
@@ -38,7 +43,8 @@ struct LiveActivityGallery: View {
                      start: now.addingTimeInterval(-48), end: end,
                      over: over || phase == .restOver, highlight: highlight, phase: phase,
                      targetWeight: targetWeight, targetReps: targetReps, needsWeight: needsWeight,
-                     lastWeight: lastWeight ?? weight, lastReps: lastReps ?? reps)
+                     lastWeight: lastWeight ?? weight, lastReps: lastReps ?? reps,
+                     mediaKey: Self.media[name], symbol: Theme.Symbols.region(name.contains("Pull") ? "Back" : "Chest"))
     }
 
     private var model: RestActivityModel {
@@ -67,6 +73,9 @@ struct LiveActivityGallery: View {
             return .init(state: state(name: "Pull-Up", weight: 0, reps: 10, kind: .bodyweight, phase: .ready, targetWeight: 0, targetReps: 13, lastReps: 10), isStale: false)
         case "la-lock-ready-belt", "la-island-compact-ready-belt":
             return .init(state: state(name: "Pull-Up", set: 1, weight: 25, reps: 9, kind: .bodyweight, phase: .ready, targetWeight: 25, targetReps: 9, lastReps: 8), isStale: false)
+        case "la-lock-resting-no-media", "la-island-expanded-no-media":
+            // A custom exercise: no media, so the region symbol tile.
+            return .init(state: state(name: "Landmine Press", weight: 70, reps: 10, targetWeight: 70, targetReps: 10), isStale: false)
         case "la-lock-ready-assist":
             return .init(state: state(name: "Assisted Pull-Up", set: 1, weight: 40, reps: 9, kind: .assisted, phase: .ready, targetWeight: 40, targetReps: 9, lastReps: 8), isStale: false)
         default:

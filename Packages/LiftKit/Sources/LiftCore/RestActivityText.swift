@@ -30,6 +30,14 @@ public enum RestActivityText {
         ladder(setNumber: setNumber, weight: weight, unit: unit, reps: reps, kind: bodyweight ? .bodyweight : .loaded)
     }
 
+    /// Spec v2 AC 157 Ready line: "{load} · Beat {target}" ("Bodyweight · Beat 13 reps",
+    /// "185 lb · Beat 185 lb × 9"); just the load when there is nothing to beat.
+    public static func ready(weight: Double, unit: WeightUnit, kind: LoadKind, beat: String?) -> String {
+        let load = LoadText.loadOnly(weight: weight, unit: unit, kind: kind)
+        guard let beat else { return load }
+        return "\(load) · \(beat)"
+    }
+
     public static func beat(weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind) -> String {
         LoadText.beat(weight: weight, unit: unit, reps: reps, kind: kind)
     }

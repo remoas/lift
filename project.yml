@@ -27,6 +27,9 @@ targets:
       - path: App/Resources/ExerciseMedia
         type: folder                # keeps stills/ and video/ paths in the bundle
         buildPhase: resources
+      - path: Shared/SurfaceThumbs/Phone   # Live Activity thumbs, for the in-app LA renders
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: LiftKit
         product: LiftCore
@@ -92,6 +95,9 @@ targets:
     sources:
       - path: Widgets/Sources
       - path: Shared/LiveActivity
+      - path: Shared/SurfaceThumbs/Phone   # spec v2 AC 157/158: 44 pt @3x square thumbs (~1.6 MB)
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: LiftKit
         product: LiftCore
@@ -120,6 +126,9 @@ targets:
     sources:
       - path: Watch/Sources
       - path: Watch/Resources/Assets.xcassets
+      - path: Watch/Resources/Thumbs       # spec v2 AC 159: 30 pt @2x square thumbs (~0.6 MB)
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: LiftKit
         product: LiftCore

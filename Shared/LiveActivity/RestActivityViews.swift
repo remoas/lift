@@ -1,6 +1,7 @@
 import ActivityKit
 import AppIntents
 import SwiftUI
+import UIKit
 import WidgetKit
 import LiftCore
 
@@ -13,6 +14,10 @@ enum RestTokens {
     static let emberDark = Color(red: 1.0, green: 0x8A / 255, blue: 0x3D / 255)        // #FF8A3D
     static let emberLight = Color(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255) // #C2410C
     static func ember(_ s: ColorScheme) -> Color { s == .dark ? emberDark : emberLight }
+    /// Spec v2 `accentText`: Ember for text and glyphs. Light #A8380A is 5.6:1 on the
+    /// #F4F3F1 chip (AC 157); dark #FF8A3D is 7.3:1 on #161618.
+    static let accentTextLight = Color(hex: 0xA8380A)
+    static func accentText(_ s: ColorScheme) -> Color { s == .dark ? emberDark : accentTextLight }
     static func raised(_ s: ColorScheme) -> Color { s == .dark ? Color(hex: 0x1E1E21) : .white }
     static func sunken(_ s: ColorScheme) -> Color { s == .dark ? Color(hex: 0x161618) : Color(hex: 0xF4F3F1) }
     static func primary(_ s: ColorScheme) -> Color { s == .dark ? Color(hex: 0xF5F4F1) : Color(hex: 0x141413) }
@@ -81,16 +86,18 @@ struct MiniRing: View {
     let model: RestActivityModel
     var size: CGFloat = 23
     var line: CGFloat = 2.5
+    var tint: Color = RestTokens.emberDark
+    var track: Color = RestTokens.islandTrack.opacity(0.5)
 
     var body: some View {
         ZStack {
-            Circle().stroke(RestTokens.islandTrack.opacity(0.5), lineWidth: line)
+            Circle().stroke(track, lineWidth: line)
             if !model.over {
                 if RestRender.inWidget {
                     // The system draws this as a smooth stroke and drains it without updates.
                     ProgressView(timerInterval: model.interval, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                         .progressViewStyle(.circular)
-                        .tint(RestTokens.emberDark)
+                        .tint(tint)
                         .labelsHidden()
                 } else {
                     // In-app review renders: the same stroke, drawn (UIKit's circular
@@ -100,7 +107,7 @@ struct MiniRing: View {
                         let left = max(0, model.interval.upperBound.timeIntervalSince(ctx.date))
                         Circle()
                             .trim(from: 0, to: total > 0 ? left / total : 0)
-                            .stroke(RestTokens.emberDark, style: StrokeStyle(lineWidth: line, lineCap: .butt))
+                            .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .butt))
                             .rotationEffect(.degrees(-90))
                     }
                 }
@@ -108,6 +115,64 @@ struct MiniRing: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// Square thumbs bundled in the extension (tools/make_surface_thumbs.py), keyed by mediaRef.
+enum SurfaceThumbs {
+    static func image(_ key: String?) -> UIImage? {
+        guard let key, !key.contains("/") else { return nil }
+        let name = key.replacingOccurrences(of: ":", with: "-")
+        guard let url = Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Phone") else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+}
+
+/// Spec v2 AC 157/158: the exercise thumbnail, or the region symbol on accentSoft.
+struct ActivityThumb: View {
+    let state: RestActivityAttributes.ContentState
+    var side: CGFloat = 44
+    var circle = false
+    var dark = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let s: ColorScheme = dark ? .dark : scheme
+        ZStack {
+            if let img = SurfaceThumbs.image(state.mediaKey) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                RestTokens.accentSoft(s)
+                Image(systemName: state.symbol ?? "dumbbell.fill")
+                    .font(.system(size: side * 0.42, weight: .medium))
+                    .foregroundStyle(RestTokens.primary(s))
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(circle ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Spec v2 AC 157: the Ember ring drains around a round thumbnail (replaces the
+/// 3 pt line on the Lock Screen). Over: the empty track only.
+struct ThumbRing: View {
+    let model: RestActivityModel
+    var thumb: CGFloat = 44
+    var line: CGFloat = 3
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isLuminanceReduced) private var aod
+
+    var body: some View {
+        let gap: CGFloat = 3
+        ZStack {
+            MiniRing(model: model, size: thumb + 2 * (gap + line) - line, line: line,
+                     tint: RestTokens.ember(scheme).opacity(aod ? 0.6 : 1),
+                     track: RestTokens.track(scheme))
+            ActivityThumb(state: model.state, side: thumb, circle: true)
+                .opacity(aod ? 0.6 : 1)
+        }
+        .frame(width: thumb + 2 * (gap + line), height: thumb + 2 * (gap + line))
     }
 }
 
@@ -137,6 +202,7 @@ struct RestTime: View {
             }
         }
         .monospacedDigit()
+        .fontDesign(.rounded)
         .lineLimit(1)
         .accessibilityLabel(model.over ? "Rest over" : "Rest remaining")
     }
@@ -189,6 +255,8 @@ struct RepsStepper: View {
     let reps: Int
     var height: CGFloat = 44
     var minWidth: CGFloat = 56
+    /// AC 157: the Lock Screen value is 38 pt rounded.
+    var valueSize: CGFloat = 28
     var primary: Color
     var sunken: Color
 
@@ -203,7 +271,7 @@ struct RepsStepper: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Fewer reps")
             Text("\(reps)")
-                .font(.system(.title, design: .default).weight(.semibold))
+                .font(.system(size: valueSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(primary)
                 .frame(minWidth: 44, minHeight: height)
@@ -251,43 +319,61 @@ struct BeatLine: View {
     }
 }
 
-/// Lock Screen (and StandBy, scaled by the system).
+/// Lock Screen (and StandBy, scaled by the system). Spec v2 AC 157: the thumbnail
+/// leads (ringed while resting), a 40 pt rounded m:ss, Skip / Log set in accentText.
+/// Ready keeps stepper and Log set on one row so the card stays under 160 pt.
 struct RestLockScreenView: View {
     let model: RestActivityModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isLuminanceReduced) private var aod
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if model.isResting || model.over {
-                DrainingLine(model: model)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                if model.isReady {
+                    ActivityThumb(state: model.state, side: 44).opacity(aod ? 0.6 : 1)
+                } else {
+                    ThumbRing(model: model)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    lead
+                    // Resting folds "Set N" into the Next line so four lines fit 160 pt.
+                    if !model.isResting { lead }
                     ExerciseName(name: model.state.exercise)
                         .font(.body.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
-                    BeatLine(model: model, color: RestTokens.secondary(scheme))
-                    Text(model.state.needsWeight ? "Add weight in Lift" : (model.state.lastLine ?? model.state.load))
-                        .font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
-                        .monospacedDigit().lineLimit(1)
+                    if model.isReady {
+                        Text(model.state.needsWeight ? "Add weight in Lift" : model.state.readyLine)
+                            .font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    } else if model.state.needsWeight {
+                        Text("Add weight in Lift").font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
+                    } else {
+                        if model.isResting {
+                            ViewThatFits(in: .horizontal) {
+                                ForEach(model.state.ladder, id: \.self) { Text("Next: \($0)").lineLimit(1).fixedSize() }
+                                Text(model.state.load).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .font(.subheadline).foregroundStyle(RestTokens.secondary(scheme)).monospacedDigit()
+                        }
+                        BeatLine(model: model, color: RestTokens.secondary(scheme))
+                    }
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
                 if model.isResting || model.over {
                     RestTime(model: model)
-                        .font(.system(.largeTitle, design: .default).weight(.semibold))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(RestTokens.primary(scheme))
                         .layoutPriority(2)
                 }
             }
             if model.isResting && !aod {
-                RestChips(primary: RestTokens.primary(scheme), skip: RestTokens.ember(scheme), sunken: RestTokens.sunken(scheme))
+                RestChips(primary: RestTokens.primary(scheme), skip: RestTokens.accentText(scheme), sunken: RestTokens.sunken(scheme))
             } else if !model.isResting && !aod && !model.state.needsWeight {
-                VStack(spacing: 8) {
-                    RepsStepper(reps: model.state.reps, primary: RestTokens.primary(scheme), sunken: RestTokens.sunken(scheme))
-                        .frame(maxWidth: .infinity)
-                    LogSetChip(ember: RestTokens.ember(scheme), sunken: RestTokens.sunken(scheme))
+                HStack(spacing: 8) {
+                    RepsStepper(reps: model.state.reps, minWidth: 44, valueSize: 38,
+                                primary: RestTokens.primary(scheme), sunken: RestTokens.sunken(scheme))
+                    LogSetChip(ember: RestTokens.accentText(scheme), sunken: RestTokens.sunken(scheme))
                 }
             }
         }
@@ -318,6 +404,15 @@ struct RestLockScreenView: View {
 struct RestExpandedLeading: View {
     let model: RestActivityModel
     var body: some View {
+        // Spec v2 AC 158: the expanded Island leads with a 44 pt thumbnail.
+        HStack(alignment: .center, spacing: 10) {
+            ActivityThumb(state: model.state, side: 44, dark: true)
+            text
+        }
+        .padding(.leading, 6)
+    }
+
+    private var text: some View {
         VStack(alignment: .leading, spacing: 2) {
             if model.over {
                 Text(RestActivityText.restOver(setNumber: model.state.setNumber))
@@ -344,7 +439,6 @@ struct RestExpandedLeading: View {
                 Text(model.state.load).font(.footnote).foregroundStyle(RestTokens.islandSecondary).monospacedDigit().lineLimit(1)
             }
         }
-        .padding(.leading, 6)
     }
 }
 
@@ -355,7 +449,7 @@ struct RestExpandedTrailing: View {
             HStack(spacing: 8) {
                 MiniRing(model: model, size: 34, line: 3)
                 RestTime(model: model)
-                    .font(.system(size: 30, weight: .semibold))
+                    .font(.system(size: 30, weight: .semibold, design: .rounded))
                     .foregroundStyle(RestTokens.islandPrimary)
                     .frame(minWidth: 64, alignment: .trailing)
             }
@@ -387,7 +481,7 @@ struct RestCompactLeading: View {
             MiniRing(model: model)
         } else if let n = model.state.setNumber {
             Text("\(n)")
-                .font(.callout.weight(.semibold))
+                .font(.callout.weight(.semibold)).fontDesign(.rounded)
                 .foregroundStyle(RestTokens.islandPrimary)
                 .monospacedDigit()
         }
@@ -399,12 +493,12 @@ struct RestCompactTrailing: View {
     var body: some View {
         if model.isResting {
             RestTime(model: model)
-                .font(.callout.weight(.semibold))
+                .font(.callout.weight(.semibold)).fontDesign(.rounded)
                 .foregroundStyle(RestTokens.islandPrimary)
                 .frame(maxWidth: 52)
         } else {
             Text(model.state.compactTrailing)
-                .font(.callout.weight(.semibold))
+                .font(.callout.weight(.semibold)).fontDesign(.rounded)
                 .foregroundStyle(RestTokens.islandPrimary)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -422,7 +516,7 @@ struct RestMinimal: View {
             MiniRing(model: model, size: size, line: 2.5)
         } else if let n = model.state.setNumber {
             Text("\(n)")
-                .font(.caption.weight(.semibold))
+                .font(.caption.weight(.semibold)).fontDesign(.rounded)
                 .foregroundStyle(RestTokens.islandPrimary)
                 .monospacedDigit()
         }
