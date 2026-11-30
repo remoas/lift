@@ -420,3 +420,28 @@ Six unique PASS, two FAIL. Unique CDO-final count is now 131. Alias `dumbbell-re
 - **dumbbell-reverse-lunge:** the mid-stand does not fully close the stance.
 - **dumbbell-floor-press:** none.
 - **dumbbell-squeeze-press:** none.
+
+## Round 19 official pending CDO QA (about 3:52pm Atlantic/Bermuda, 30 Nov 2026)
+
+Four unique clips, all official files are byte-identical Grok Imagine GenerateVideo originals (C2PA `validation_state=Valid`). They were not re-encoded. Each is 1280×720, 24 fps, ~8.04 s, with the original AAC audio left in so provenance is not stripped. First/last MAE is on extracted 24 fps frames.
+
+- **elevated-back-lunge** (244, R18 FAIL regen): two complete elevated back lunges, start standing tall with both feet on a low aerobic step, rear foot steps back onto the floor, front foot stays on the step, then both feet return to the step. Not a rear-foot-elevated split squat. Official 2,459,715 bytes, MAE 2.186 (0.02% pixels >25). Start regen v6; bottom regen v1. Shoulds: start/stand camera is a slight 3/4; lunge frames are closer to true side-on; rear knee stays well above the floor at both bottoms; front foot sits a little toward the back edge of the step at the bottoms. Attempt regen-a1 of 3.
+- **close-grip-dumbbell-press** (262, R18 FAIL regen): two complete close-grip hex-DB presses, DBs stay visibly close over the mid-chest, bottoms reach the chest, house gym locked to official bench-press. Official 2,327,301 bytes, MAE 2.329 (0.19% pixels >25). Start regen v1; mid regen v1. Shoulds: a small gap remains between the hex heads at the bottoms (still clearly closer than shoulder width). Attempt regen-a1 of 3.
+- **floor-press-with-chains** (248): two complete floor presses with chains, upper arms rest on the floor at both bottoms, house gym locked to official floor-press. Official 2,305,343 bytes, MAE 2.218 (0.08% pixels >25). Start v2; mid v1. Shoulds: the near chain sits inboard of the near plate, next to the hand, rather than on the sleeve outside the plates; the far chain is correctly outboard. Attempt a1 of 3.
+- **smith-machine-upright-row** (267): two complete Smith-machine upright rows, official black house-gym Smith, mid-thigh hang to upper chest / just below the chin, elbows leading. Official 2,170,116 bytes, MAE 2.327 (0.04% pixels >25). Start v1; peak v1. Shoulds: the peak sits at the upper chest rather than strictly under the chin; the usual left seated machine is hidden behind the Smith (same as other official Smith clips). Attempt a1 of 3.
+
+Started but not finished this round (budget / failed stills):
+- **jm-press** (250): start v1 accepted (Should: moderately close grip, bar may sit over mid-chest). Mid v1-v2 still looked like a lockout, not a JM path. Video left unspent.
+- **pin-presses** (253): start v1-v2 failed to show mid-chest safety pins. Video left unspent.
+- **superman-pulldown** (254): start v1 accepted (Should: chest only slightly off the floor; higher camera). Mid and video left unspent.
+
+Skipped as instructed: 230, 231, 240, 242, and the step-up aliases (241, 259, 260). 266 smith-machine-one-arm-upright-row is not an alias of 267 and still has no clip.
+
+## CDO QA Round 19 official verdicts (about 3:56pm Atlantic/Bermuda, 30 Nov 2026)
+
+One unique PASS, three FAIL. Unique CDO-final count is now 132. `elevated-back-lunge` PASS (final). `close-grip-dumbbell-press`, `floor-press-with-chains`, and `smith-machine-upright-row` FAIL (Musts); officials moved to `rejected/video/*.r19-fail.mp4` and are parked for a later regen.
+
+- **elevated-back-lunge:** none.
+- **close-grip-dumbbell-press:** the inner heads melt into one block at the chest around 0:02-0:03, and the fingers merge into the handles.
+- **floor-press-with-chains:** the near chain detaches and floats around 0:01-0:03, and it sits outboard of the near plate.
+- **smith-machine-upright-row:** the wrists flex above the elbows at the top, and the loop snaps from 0:07 to 0:00.
