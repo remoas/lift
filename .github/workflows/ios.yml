@@ -136,6 +136,11 @@ jobs:
         if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true
         run: scripts/liveactivity-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/liveactivity
+      - name: Build 8 QA (Plates, real Dynamic Island)
+        if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: scripts/build8-qa-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/build8-qa review-logs/build8-qa.log
       - name: Live Activity log-from-lock and bodyweight screenshots
         if: ${{ !cancelled() && inputs.extras && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         continue-on-error: true

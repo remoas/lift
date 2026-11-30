@@ -20,7 +20,11 @@ struct LiveActivityGallery: View {
                         "la-island-expanded-ready-bw", "la-island-compact-ready-belt",
                         "la-lock-ready-bw-missed", "la-island-expanded-ready-bw-missed",
                         "la-lock-resting-no-media", "la-island-expanded-no-media",
-                        "la-watch-resting", "la-watch-ready", "la-watch-rest-over", "la-watch-long-name"]
+                        "la-watch-resting", "la-watch-ready", "la-watch-rest-over", "la-watch-long-name",
+                        // Build 8: stack Plates load mode.
+                        "la-lock-ready-plates", "la-lock-resting-plates", "la-lock-ready-plates-empty", "la-lock-ready-plates-large",
+                        "la-island-expanded-plates", "la-watch-ready-plates", "la-watch-resting-plates", "la-watch-plates-empty",
+                        "la-watch-plates-large", "la-watch-plates-long-name"]
 
     /// Spec v2 AC 157/158: the library's media for the gallery's exercises.
     private static let media = ["Barbell Bench Press": "video:bench-press", "Pull-Up": "video:pullups",
@@ -48,6 +52,18 @@ struct LiveActivityGallery: View {
                      mediaKey: Self.media[name], symbol: Theme.Symbols.region(name.contains("Pull") ? "Back" : "Chest"))
     }
 
+    /// A selectorized stack logged as plates (Seated Cable Row, 7 plates × 10).
+    private func plates(name: String = "Seated Cable Row", count: Double = 7, reps: Int = 10,
+                        phase: RestActivityPhase = .resting, target: (Double, Int)? = (7, 10),
+                        needsWeight: Bool = false) -> RestActivityAttributes.ContentState {
+        var s = state(name: name, set: 2, setCount: 3, weight: count, reps: reps, unit: .plates, phase: phase,
+                      targetWeight: target?.0, targetReps: target?.1, needsWeight: needsWeight,
+                      lastWeight: needsWeight ? nil : count, lastReps: needsWeight ? nil : reps)
+        if needsWeight { s.lastReps = nil; s.lastWeight = nil }
+        s.mediaKey = nil
+        return s
+    }
+
     private var model: RestActivityModel {
         switch frame {
         case "la-lock-after-miss":
@@ -58,6 +74,17 @@ struct LiveActivityGallery: View {
             return .init(state: state(over: true, highlight: true, phase: .restOver), isStale: false)
         case "la-lock-settled", "la-island-rest-over", "la-lock-rest-over-loaded":
             return .init(state: state(over: true, phase: .restOver), isStale: false)
+        case "la-lock-ready-plates", "la-watch-ready-plates", "la-island-expanded-plates":
+            return .init(state: plates(phase: .ready), isStale: false)
+        case "la-lock-resting-plates", "la-watch-resting-plates":
+            return .init(state: plates(), isStale: false)
+        case "la-lock-ready-plates-empty", "la-watch-plates-empty":
+            // First time on a stack logged as plates: no count yet.
+            return .init(state: plates(count: 0, phase: .ready, target: nil, needsWeight: true), isStale: false)
+        case "la-lock-ready-plates-large", "la-watch-plates-large":
+            return .init(state: plates(count: 20, reps: 12, phase: .ready, target: (20, 12)), isStale: false)
+        case "la-watch-plates-long-name":
+            return .init(state: plates(name: "Standing Low-Pulley One-Arm Triceps Extension", count: 4, reps: 12, phase: .ready, target: (4, 12)), isStale: false)
         case "la-watch-ready":
             return .init(state: state(phase: .ready), isStale: false)
         case "la-watch-rest-over":

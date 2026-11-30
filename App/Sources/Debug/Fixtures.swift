@@ -20,7 +20,12 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + redesignFrames + FoodFixtures.frames
+    ] + platesFrames + redesignFrames + FoodFixtures.frames
+
+    /// Build 8: stack Plates load mode (scripts/plates-screenshots.sh).
+    static let platesFrames = ["p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p04-log-plates-large",
+                               "p05-log-plates-long-name", "p06-exercise-plates", "p07-history-plates"]
+    static let longPlatesID = "standing-low-pulley-one-arm-triceps-extension"
 
     /// Redesign v2 review frames (scripts/redesign-screenshots.sh).
     static let redesignFrames = ["05d-set-editor-heavy", "04b-rest-full", "04c-rest-food", "24h-clip-credit", "11b-acknowledgements",
@@ -191,6 +196,23 @@ enum Fixtures {
                 let cal = Calendar.current
                 for d in [12, 9, 5, 2] { b.session(["pendulum-row"], at: cal.date(byAdding: .day, value: -d, to: Date())!, bump: 0) }
                 exercise = b.exercise("pendulum-row")
+            case "p01-log-plates", "p03-set-editor-plates":
+                b.platesHistory("seated-cable-row", daysAgo: [9, 5, 2], count: 7, reps: 10)
+                workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
+            case "p02-log-plates-empty":
+                b.platesHistory("seated-cable-row", daysAgo: [], count: 0, reps: 10)
+                workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
+            case "p04-log-plates-large":
+                b.platesHistory("seated-cable-row", daysAgo: [9, 5, 2], count: 20, reps: 12)
+                workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
+            case "p05-log-plates-long-name":
+                b.platesHistory(Fixtures.longPlatesID, daysAgo: [9, 5, 2], count: 4, reps: 12)
+                workout = b.active([Fixtures.longPlatesID, "bench-press"], doneSets: 0)
+            case "p06-exercise-plates":
+                b.platesHistory("seated-cable-row", daysAgo: [16, 12, 9, 5, 2], count: 7, reps: 10)
+                exercise = b.exercise("seated-cable-row")
+            case "p07-history-plates":
+                workout = b.platesHistory("seated-cable-row", daysAgo: [9, 5, 2], count: 7, reps: 10)
             case "05d-set-editor-heavy":
                 // Plate diagram wrap: 675 lb is seven 45s a side (two rows).
                 let w = b.active(Builder.pull, doneSets: 1)
@@ -315,6 +337,31 @@ enum Fixtures {
             return w
         }
 
+        /// Finished sessions of a stack logged as plates (count climbs by one pin to `count`).
+        @discardableResult
+        func platesHistory(_ id: String, daysAgo: [Int], count: Double, reps: Int) -> Workout? {
+            guard let ex = exercise(id) else { return nil }
+            ex.logAsPlates = true
+            var latest: Workout?
+            for (k, d) in daysAgo.sorted(by: >).enumerated() {
+                let date = Calendar.current.date(byAdding: .day, value: -d, to: Date())!.addingTimeInterval(2 * 3600)
+                let w = Workout(startedAt: date)
+                context.insert(w)
+                let pins = max(count - Double(daysAgo.count - 1 - k), 1)
+                for s in 0..<3 {
+                    let set = SetEntry(order: s, exerciseOrder: 0, weight: pins, unit: .plates, reps: max(reps - s, 1), exercise: ex)
+                    set.restSeconds = 90
+                    set.isDone = true
+                    set.doneAt = date.addingTimeInterval(Double(s + 1) * 150)
+                    context.insert(set)
+                    set.workout = w
+                }
+                w.endedAt = date.addingTimeInterval(40 * 60)
+                latest = w
+            }
+            return latest
+        }
+
         func latestFinished(containing id: String) -> Workout? {
             let all = (try? context.fetch(FetchDescriptor<Workout>())) ?? []
             return all.filter { $0.endedAt != nil && $0.allSets.contains { $0.exercise?.libraryID == id } }
@@ -395,11 +442,12 @@ struct FixtureRoot: View {
         case "fl-16-log":
             if let w = Fixtures.workout { RootView(workout: w) }
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
-        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food":
+        case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food",
+             "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p04-log-plates-large", "p05-log-plates-long-name":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
-        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit":
+        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit", "p06-exercise-plates":
             // On a push stack, so Back shows as in the real flow (QA 14).
             if let ex = Fixtures.exercise {
                 // Initial path: the detail is already on top, with no push
@@ -411,7 +459,7 @@ struct FixtureRoot: View {
                 }
             }
         case "10-history", "12-history-empty": RootView(initialTab: .history)
-        case "10b-history-pullup", "10c-history-pullup-belt", "10d-history-detail":
+        case "10b-history-pullup", "10c-history-pullup-belt", "10d-history-detail", "p07-history-plates":
             if let w = Fixtures.workout {
                 NavigationStack { WorkoutDetailView(workout: w) }
             }
