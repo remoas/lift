@@ -197,7 +197,7 @@ final class RestActivityController {
     /// content, so CI can shoot the actual Dynamic Island once Lift backgrounds.
     func demo() {
         let now = Date()
-        let state = RestActivityAttributes.ContentState(exercise: "Barbell Bench Press", setNumber: 3, weight: 185, unit: .lb, reps: 9,
+        let state = RestActivityAttributes.ContentState(exercise: "Barbell Bench Press", setNumber: 3, setCount: 4, weight: 185, unit: .lb, reps: 9,
                                                         bodyweight: false, kind: .loaded, start: now.addingTimeInterval(-30), end: now.addingTimeInterval(150),
                                                         over: false, highlight: false, phase: .resting,
                                                         targetWeight: 185, targetReps: 9)
@@ -283,6 +283,7 @@ final class RestActivityController {
         return RestActivityAttributes.ContentState(
             exercise: name,
             setNumber: due.flatMap { d in working.firstIndex { $0 === d } }.map { $0 + 1 },
+            setCount: working.isEmpty ? nil : working.count,
             weight: seed?.weight ?? shown?.weight ?? 0,
             unit: unit,
             reps: reps,

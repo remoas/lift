@@ -20,10 +20,12 @@ shoot() { # frame appearance
   sleep 2.5
   xcrun simctl io "$UDID" screenshot "$OUT/$1-$2.png" >/dev/null
 }
-for f in la-lock-running la-lock-after-miss la-lock-long-name la-lock-rest-over-highlight la-lock-settled la-lock-aod; do
+for f in la-lock-running la-lock-after-miss la-lock-long-name la-lock-rest-over-highlight la-lock-settled la-lock-aod la-lock-ready-loaded; do
   shoot "$f" light; shoot "$f" dark
 done
 for f in la-island-compact la-island-minimal la-island-expanded la-island-rest-over la-standby; do shoot "$f" dark; done
+# Apple Watch Smart Stack (.small family) renders, always dark.
+for f in la-watch-resting la-watch-ready la-watch-rest-over la-watch-long-name; do shoot "$f" dark; done
 # Real system Island: start a DEBUG Activity, then background Lift.
 xcrun simctl ui "$UDID" appearance dark
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
