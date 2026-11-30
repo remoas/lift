@@ -343,7 +343,7 @@ struct ExerciseDetailView: View {
         guard let latest = sessions.last, let first = sessions.first, first.workoutID != latest.workoutID else { return nil }
         let delta = Int((latest.y - first.y).rounded())
         let since = first.date.formatted(.dateTime.month(.abbreviated))
-        let unitWord = showingPlates ? WeightUnit.plates.symbol(for: abs(delta)) : unit.symbol
+        let unitWord = showingPlates ? WeightUnit.plates.symbol(for: Double(abs(delta))) : unit.symbol
         if delta > 0 { return ("\(delta) \(unitWord) since \(since)", true) }
         if delta < 0 { return ("\u{2212}\(abs(delta)) \(unitWord) since \(since)", false) }
         return ("Level since \(since)", false)
