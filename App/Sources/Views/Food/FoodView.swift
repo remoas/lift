@@ -158,15 +158,21 @@ struct ProteinBlock: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
             Text("Protein today").sectionLabel()
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
-                if meals > 0 {
+                if meals > 0 && !(total.rounded == 0 && EstimateText.kcal(kcal) == 0) {
                     Text("about").font(.title3).foregroundStyle(Theme.Colors.textSecondary)
                 }
-                Text("\(meals > 0 ? total.rounded : 0)")
-                    .font(Theme.Fonts.numeralHero(52))
-                    .foregroundStyle(Theme.Colors.textPrimary)
-                    .contentTransition(.numericText())
-                Text(total.goal.map { "of \($0) g" } ?? "g")
-                    .font(.title3.monospacedDigit()).foregroundStyle(Theme.Colors.textSecondary)
+                if meals > 0 && total.rounded == 0 && EstimateText.kcal(kcal) == 0 {
+                    Text("no estimate")
+                        .font(Theme.Fonts.title)
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                } else {
+                    Text("\(meals > 0 ? total.rounded : 0)")
+                        .font(Theme.Fonts.numeralHero(52))
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .contentTransition(.numericText())
+                    Text(total.goal.map { "of \($0) g" } ?? "g")
+                        .font(.title3.monospacedDigit()).foregroundStyle(Theme.Colors.textSecondary)
+                }
             }
             if let progress = total.progress {
                 ProgressLine(fraction: meals > 0 ? progress : 0)
@@ -177,7 +183,7 @@ struct ProteinBlock: View {
         }
         .animation(Theme.Motion.crossfade, value: total.rounded)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Protein today, \(total.value(meals: meals).replacingOccurrences(of: " g", with: " grams")). \(total.caption(kcal: kcal, meals: meals))")
+        .accessibilityLabel("Protein today, \(total.value(meals: meals, kcal: kcal).replacingOccurrences(of: " g", with: " grams")). \(total.caption(kcal: kcal, meals: meals))")
     }
 }
 

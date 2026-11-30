@@ -11,8 +11,12 @@ enum MealUnderstanding {
     static func estimate(_ transcript: String, with estimator: MealEstimator) async -> MealEstimate {
         let keyword = estimator.estimate(transcript)
         #if canImport(FoundationModels)
-        if #available(iOS 26, *), let spoken = await ModelParser.parse(transcript), !spoken.isEmpty {
-            let model = estimator.estimate(spoken)
+        // When the user stated calories or protein, keep the keyword parse so
+        // those numbers aren't dropped by a model that only splits foods.
+        if #available(iOS 26, *), !MealParser.hasExplicitNutrition(transcript),
+           let spoken = await ModelParser.parse(transcript), !spoken.isEmpty {
+            let annotated = MealParser.mergingNutrition(spoken, from: transcript)
+            let model = estimator.estimate(annotated)
             // Keep the keyword split (the user's own words) unless the model finds more foods.
             let matched = { (e: MealEstimate) in e.items.filter(\.isEstimated).count }
             if matched(model) > matched(keyword) { return model }

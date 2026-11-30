@@ -154,9 +154,9 @@ struct MealDraft: Equatable {
         self.title = title; self.source = source; self.transcript = transcript; self.items = items
     }
 
-    init(estimate: MealEstimate, transcript: String) {
+    init(estimate: MealEstimate, transcript: String, source: String = "voice") {
         let items = estimate.items.map(ItemDraft.init)
-        self.init(title: Self.title(for: items.map(\.name)), source: "voice", transcript: transcript, items: items)
+        self.init(title: Self.title(for: items.map(\.name)), source: source, transcript: transcript, items: items)
     }
 
     /// "Two eggs, toast and a protein shake" → Log row title.
