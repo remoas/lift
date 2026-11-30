@@ -595,11 +595,19 @@ struct RestSmallView: View {
 /// The Smart Stack tile's name: up to two lines (CDO QA), then a word-boundary cut.
 struct SmallTileName: View {
     let name: String
+    /// Two footnote lines (the Smart Stack keeps the default text size).
+    @ScaledMetric(relativeTo: .footnote) private var twoLines: CGFloat = 37
+
     var body: some View {
-        Text(name)
-            .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(name)
+        // The first candidate that wraps within two lines; tails end at a word ("…").
+        ViewThatFits(in: .vertical) {
+            ForEach(RestActivityText.nameCandidates(name), id: \.self) {
+                Text($0).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(RestActivityText.nameCandidates(name).last ?? name).lineLimit(2)
+        }
+        .frame(maxHeight: twoLines, alignment: .topLeading)
+        .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+        .accessibilityLabel(name)
     }
 }
