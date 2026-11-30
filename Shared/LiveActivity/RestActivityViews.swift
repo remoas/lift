@@ -546,7 +546,7 @@ struct RestSmallView: View {
                 ExerciseName(name: model.state.exercise)
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
                 if model.state.needsWeight {
-                    Text("Add weight in Lift").font(.caption2).foregroundStyle(RestTokens.islandSecondary)
+                    Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.caption2).foregroundStyle(RestTokens.islandSecondary)
                 } else {
                     ViewThatFits(in: .horizontal) {
                         ForEach(model.state.ladder, id: \.self) { Text("Next: \($0)").lineLimit(1).fixedSize() }
@@ -567,7 +567,7 @@ struct RestSmallView: View {
                 ExerciseName(name: model.state.exercise)
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
                 HStack(spacing: 6) {
-                    Text(model.state.needsWeight ? "Add weight in Lift" : model.state.load)
+                    Text(model.state.needsWeight ? LoadText.addLoad(unit: model.state.unit, inLift: true) : model.state.load)
                         .font(.footnote.weight(.semibold)).fontDesign(.rounded)
                         .foregroundStyle(RestTokens.islandPrimary)
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
