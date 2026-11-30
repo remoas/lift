@@ -458,7 +458,7 @@ struct ExercisePage: View {
             firstTimeCaption("First time. Log what you do.", short: "First time.", fit: fit)
             if weight <= 0 && !exercise.bodyweight && active != .weight {
                 Button { take(.weight) } label: {
-                    Text("Add weight").font(WatchTheme.hero(22)).foregroundStyle(WatchTheme.textPrimary)
+                    Text(LoadText.addLoad(unit: exercise.unit)).font(WatchTheme.hero(22)).foregroundStyle(WatchTheme.textPrimary)
                 }
                 .buttonStyle(.plain)
             } else {
@@ -482,6 +482,11 @@ struct ExercisePage: View {
         }
     }
 
+    /// Floor the Crown at the bar for a plate-loaded lift.
+    private var watchBarFloor: Double {
+        BarWeight.startingWeight(equipment: exercise.equipment, unit: exercise.unit, chosen: exercise.barWeight, chosenUnit: exercise.barUnit)
+    }
+
     /// What will be logged: tap the weight or the reps, then the Crown changes it.
     private var valueRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -490,7 +495,7 @@ struct ExercisePage: View {
                     .modifier(CrownFocusRing(on: active == .weight))
                     .focusable(active == .weight).focused($focus, equals: .weight)
                     .focusEffectDisabled()
-                    .digitalCrownRotation($weight, from: 0, through: 1500, by: exercise.step, sensitivity: .low,
+                    .digitalCrownRotation($weight, from: watchBarFloor, through: 1500, by: exercise.step, sensitivity: .low,
                                           isContinuous: false, isHapticFeedbackEnabled: true)
                     .onTapGesture { take(.weight) }
                 Text("×").padding(.horizontal, 2)
@@ -507,7 +512,7 @@ struct ExercisePage: View {
         .foregroundStyle(WatchTheme.textPrimary)
         .id("prefill")
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("This set, \(UnitMath.format(weight)) \(exercise.unit.symbol) times \(Int(reps))")
+        .accessibilityLabel("This set, \(LoadText.voiceOver(weight: weight, unit: exercise.unit, reps: Int(reps), kind: exercise.loadKind))")
         .accessibilityHint("Tap the weight or the reps, then turn the Digital Crown")
     }
 
@@ -515,7 +520,7 @@ struct ExercisePage: View {
     private func countingBody(_ count: Int) -> some View {
         let target = exercise.target?.reps ?? Int(reps)
         return VStack(alignment: .leading, spacing: 0) {
-            Text("\(UnitMath.format(weight)) \(exercise.unit.symbol) · Beat \(target)").watchCaption()
+            Text("\(LoadText.loadOnly(weight: weight, unit: exercise.unit, kind: exercise.loadKind)) · Beat \(target)").watchCaption()
             // numeralHero 56 / 64 pt; the frame trims the line box to the digits so
             // "of 9 · Crown to correct" stays above Log set on 40 mm (QA 2, item 3).
             // 40/41 mm: 40 pt still holds the 35.5 pt cap with the descender room the bar needs (QA 3, decision 3).

@@ -29,7 +29,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     Picker("Weights in", selection: $settings.unit) {
-                        ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
+                        ForEach(WeightUnit.massUnits) { Text($0.symbol).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     Toggle(isOn: $settings.showOtherUnit) { SettingsLabel("Show the other unit too", "arrow.left.arrow.right") }

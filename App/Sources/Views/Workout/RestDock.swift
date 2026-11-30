@@ -297,7 +297,7 @@ struct RestFullView: View {
             let sets = session.groups.first { $0.exercise === ex }?.sets ?? []
             let number = (sets.firstIndex { $0 === next } ?? 0) + 1
             let unit = session.unit(for: ex)
-            let load = next.needsWeight ? "Add weight" : LoadText.pair(weight: next.weight, unit: next.unit, reps: next.reps, kind: ex.loadKind)
+            let load = next.needsWeight ? LoadText.addLoad(unit: next.unit) : LoadText.pair(weight: next.weight, unit: next.unit, reps: next.reps, kind: ex.loadKind)
             let target = session.beatIt(for: ex).target.map { BeatItText.number($0, bodyweight: ex.loadKind == .bodyweight, kind: ex.loadKind, unit: unit) }
             HStack(spacing: Theme.Spacing.s3) {
                 ExerciseThumb(mediaRef: ex.mediaRef, primary: ex.primaryMuscles, side: Theme.Size.thumbLarge)

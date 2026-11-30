@@ -25,6 +25,11 @@ final class Exercise {
     var unitOverrideRaw: String?
     /// nil = the unit's default step (5 lb / 2.5 kg).
     var plateStep: Double?
+    /// Chosen bar, in `barUnit`. nil = the standard bar for this equipment (or Settings' bar).
+    var barWeight: Double? = nil
+    var barUnitRaw: String? = nil
+    /// Log this cable or stack machine as a pin count, not lb/kg.
+    var logAsPlates: Bool = false
     /// Default rep range when the exercise is added somewhere.
     var repMin: Int = 8
     var repMax: Int = 12
@@ -60,7 +65,7 @@ final class Exercise {
     }
 
     /// Refresh from a newer seed. Never touches the user's note, unit, rest,
-    /// plate step or history.
+    /// plate step, bar, plates mode or history.
     func apply(library e: LibraryExercise) {
         name = e.name
         primaryMuscles = e.primaryMuscles
@@ -101,12 +106,32 @@ final class Exercise {
         set { unitOverrideRaw = newValue?.rawValue }
     }
 
-    func unit(global: WeightUnit) -> WeightUnit { unitOverride ?? global }
+    func unit(global: WeightUnit) -> WeightUnit {
+        if logAsPlates { return .plates }
+        let override = unitOverride
+        return (override?.isMass == true ? override : nil) ?? global
+    }
 
     func step(for unit: WeightUnit) -> Double {
+        if unit.isPlates { return 1 }
         // A custom step is stored in the exercise's own unit.
         if let plateStep, unitOverride == nil || unitOverride == unit { return plateStep }
         return unit.defaultStep
+    }
+
+    var barUnit: WeightUnit? {
+        get { barUnitRaw.flatMap(WeightUnit.init(rawValue:)) }
+        set { barUnitRaw = newValue?.rawValue }
+    }
+
+    /// The bar this exercise uses, in `unit`.
+    func resolvedBar(for unit: WeightUnit, settingsBar: Double? = nil) -> Double {
+        BarWeight.resolved(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit, settingsBar: settingsBar)
+    }
+
+    /// First-time default; 0 when this isn't a loaded bar.
+    func startingWeight(for unit: WeightUnit, settingsBar: Double? = nil) -> Double {
+        BarWeight.startingWeight(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit, settingsBar: settingsBar)
     }
 
     var repRange: ClosedRange<Int> { min(repMin, repMax)...max(repMin, repMax) }

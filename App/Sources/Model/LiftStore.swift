@@ -131,8 +131,9 @@ enum LiftStore {
     }
 
     /// Sets from the most recent finished workout that included this exercise.
-    static func lastSessionSets(for exercise: Exercise, excluding workout: Workout? = nil) -> [SetEntry] {
-        let sets = (exercise.sets ?? []).filter { $0.isDone && $0.workout?.endedAt != nil && $0.workout !== workout }
+    static func lastSessionSets(for exercise: Exercise, excluding workout: Workout? = nil, plates: Bool? = nil) -> [SetEntry] {
+        var sets = (exercise.sets ?? []).filter { $0.isDone && $0.workout?.endedAt != nil && $0.workout !== workout }
+        if let plates { sets = sets.filter { $0.unit.isPlates == plates } }
         guard let latest = sets.compactMap(\.workout).max(by: { $0.startedAt < $1.startedAt }) else { return [] }
         return sets.filter { $0.workout === latest }.sorted { $0.order < $1.order }
     }
@@ -163,7 +164,7 @@ enum LiftStore {
 
     /// The one source for the Last line, the Target line and the prefill (AC 64).
     static func beatIt(for exercise: Exercise, excluding workout: Workout?, unit: WeightUnit) -> BeatIt {
-        let sets = lastSessionSets(for: exercise, excluding: workout).filter { $0.kind != .warmup }
+        let sets = lastSessionSets(for: exercise, excluding: workout, plates: unit.isPlates).filter { $0.kind != .warmup }
         let step = exercise.step(for: unit)
         let last = sets.map { SetTarget(weight: UnitMath.convertLoadable($0.weight, from: $0.unit, to: unit, step: step), reps: $0.reps) }
         let kind = exercise.loadKind
@@ -174,19 +175,23 @@ enum LiftStore {
     }
 
     /// Sets prefilled from last time; the set the top set came from is prefilled
-    /// AT the target. First time: one set with no weight, so the first tap asks.
-    static func insertPrefilledSets(for exercise: Exercise, sets count: Int? = nil, rest: Int, exerciseOrder: Int, into workout: Workout, globalUnit: WeightUnit, context: ModelContext) {
+    /// AT the target. First time on a bar: the empty bar (never below it).
+    /// Other equipment: one set with no weight, so the first tap asks.
+    static func insertPrefilledSets(for exercise: Exercise, sets count: Int? = nil, rest: Int, exerciseOrder: Int, into workout: Workout, globalUnit: WeightUnit, context: ModelContext, settingsBar: Double? = nil) {
         let unit = exercise.unit(global: globalUnit)
         let beat = beatIt(for: exercise, excluding: workout, unit: unit)
+        let bar = exercise.resolvedBar(for: unit, settingsBar: settingsBar)
+        let start = exercise.startingWeight(for: unit, settingsBar: settingsBar)
         let n = max(count ?? beat.last.count, 1)
         for i in 0..<n {
             let value = i < beat.last.count ? beat.last[i] : beat.last.last
-            let set = SetEntry(order: i, exerciseOrder: exerciseOrder, kind: .working, weight: value?.weight ?? 0, unit: unit, reps: value?.reps ?? exercise.repGoal, exercise: exercise)
+            let weight = BarWeight.floor(value?.weight ?? start, bar: bar, usesPlates: exercise.equipment.usesPlates)
+            let set = SetEntry(order: i, exerciseOrder: exerciseOrder, kind: .working, weight: weight, unit: unit, reps: value?.reps ?? exercise.repGoal, exercise: exercise)
             set.restSeconds = rest
             context.insert(set)
             set.workout = workout
         }
-        prefill(exercise, in: workout, globalUnit: globalUnit)
+        prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
     }
 
     /// A logged set of `exercise` in `workout` met or beat its target.
@@ -203,21 +208,42 @@ enum LiftStore {
     /// first set prefills at the target; every later set with the set just
     /// logged this session. The current row, the rest bar's Next and the set
     /// editor all read these values.
-    static func prefill(_ exercise: Exercise, in workout: Workout, globalUnit: WeightUnit) {
+    static func prefill(_ exercise: Exercise, in workout: Workout, globalUnit: WeightUnit, settingsBar: Double? = nil) {
         let u = exercise.unit(global: globalUnit)
         let beat = beatIt(for: exercise, excluding: workout, unit: u)
+        let bar = exercise.resolvedBar(for: u, settingsBar: settingsBar)
+        let start = exercise.startingWeight(for: u, settingsBar: settingsBar)
         let sets = workout.allSets.filter { $0.exercise === exercise && $0.kind != .warmup }.sorted { $0.order < $1.order }
         var justLogged: SetTarget?
         for (i, s) in sets.enumerated() {
             if s.isDone {
-                justLogged = SetTarget(weight: UnitMath.convert(s.weight, from: s.unit, to: u), reps: s.reps)
+                if s.unit.isPlates == u.isPlates {
+                    justLogged = SetTarget(weight: UnitMath.convertLoadable(s.weight, from: s.unit, to: u, step: exercise.step(for: u)), reps: s.reps)
+                }
                 continue
             }
             let lastTime = i < beat.last.count ? beat.last[i] : beat.last.last
-            guard let v = Target.prefill(justLogged: justLogged, target: beat.target, lastTime: lastTime) else { continue }
-            s.weight = v.weight
+            let v = Target.prefill(justLogged: justLogged, target: beat.target, lastTime: lastTime)
+                ?? SetTarget(weight: start, reps: exercise.repGoal)
+            s.weight = BarWeight.floor(v.weight, bar: bar, usesPlates: exercise.equipment.usesPlates)
             s.unit = u
             s.reps = v.reps
+        }
+    }
+
+    /// Switch a cable or stack machine between Weight and Plates. Unlogged sets
+    /// in this workout take the new unit with no conversion, then re-prefill
+    /// from the last session in the same unit.
+    static func setLogAsPlates(_ exercise: Exercise, _ on: Bool, in workout: Workout?, globalUnit: WeightUnit, settingsBar: Double? = nil) {
+        guard on == false || exercise.equipment.allowsStackPlates else { return }
+        exercise.logAsPlates = on
+        let unit = exercise.unit(global: globalUnit)
+        if let workout {
+            for s in workout.allSets where s.exercise === exercise && !s.isDone {
+                s.unit = unit
+                s.weight = 0
+            }
+            prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
         }
     }
 
@@ -233,13 +259,13 @@ enum LiftStore {
         }
     }
 
-    static func addExercise(_ exercise: Exercise, to workout: Workout, globalUnit: WeightUnit, restDefault: Int, context: ModelContext) {
+    static func addExercise(_ exercise: Exercise, to workout: Workout, globalUnit: WeightUnit, restDefault: Int, context: ModelContext, settingsBar: Double? = nil) {
         if workout.allSets.contains(where: { $0.exercise === exercise }) {
             _ = addSet(to: exercise, in: workout, context: context)
             return
         }
         let order = (workout.allSets.map(\.exerciseOrder).max() ?? -1) + 1
-        insertPrefilledSets(for: exercise, rest: exercise.restSec ?? restDefault, exerciseOrder: order, into: workout, globalUnit: globalUnit, context: context)
+        insertPrefilledSets(for: exercise, rest: exercise.restSec ?? restDefault, exerciseOrder: order, into: workout, globalUnit: globalUnit, context: context, settingsBar: settingsBar)
         _ = save(context)
         if !workout.isBackLog, workout.endedAt == nil {
             RestActivityController.shared.sync()
@@ -248,7 +274,7 @@ enum LiftStore {
 
     /// Swaps in place, keeping the slot's set count, rep range and rest. Ticked
     /// sets stay logged to the old exercise; only the unticked ones move.
-    static func swap(_ old: Exercise, for new: Exercise, in workout: Workout, globalUnit: WeightUnit, context: ModelContext) {
+    static func swap(_ old: Exercise, for new: Exercise, in workout: Workout, globalUnit: WeightUnit, context: ModelContext, settingsBar: Double? = nil) {
         guard let slotIndex = exerciseOrder(of: old, in: workout) else { return }
         let oldSets = workout.allSets.filter { $0.exercise === old }
         let templateRest = oldSets.first?.restSeconds
@@ -257,7 +283,7 @@ enum LiftStore {
         for set in unticked { delete(set, context: context) }
         let keepsLogged = oldSets.count > untickedCount
         for set in workout.allSets where set.exerciseOrder > slotIndex { set.exerciseOrder += 1 }
-        insertPrefilledSets(for: new, sets: max(untickedCount, 1), rest: new.restSec ?? templateRest ?? 120, exerciseOrder: keepsLogged ? slotIndex + 1 : slotIndex, into: workout, globalUnit: globalUnit, context: context)
+        insertPrefilledSets(for: new, sets: max(untickedCount, 1), rest: new.restSec ?? templateRest ?? 120, exerciseOrder: keepsLogged ? slotIndex + 1 : slotIndex, into: workout, globalUnit: globalUnit, context: context, settingsBar: settingsBar)
         renumber(workout)
         _ = save(context)
     }
@@ -336,7 +362,7 @@ enum LiftStore {
         let set = SetEntry(order: (template?.order ?? -1) + 1,
                            exerciseOrder: template?.exerciseOrder ?? (workout.allSets.map(\.exerciseOrder).max() ?? -1) + 1,
                            kind: template?.kind == .warmup ? .working : (template?.kind ?? .working),
-                           weight: template?.weight ?? 0,
+                           weight: template?.weight ?? exercise.startingWeight(for: template?.unit ?? .lb),
                            unit: template?.unit ?? .lb,
                            reps: template?.reps ?? exercise.repGoal,
                            exercise: exercise)

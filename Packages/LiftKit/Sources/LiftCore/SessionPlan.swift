@@ -152,13 +152,30 @@ public enum History {
         return best.map { (workoutID: $0.key, date: $0.value.date, e1RMKg: $0.value.e1RMKg ?? 0, set: $0.value) }
             .sorted { $0.date < $1.date }
     }
+
+    /// Heaviest stack-plate set per workout (then most reps). A separate series
+    /// from estimated max, never mixed with lb/kg.
+    public static func platesSeries(for exerciseID: UUID, in all: [LoggedSet]) -> [(workoutID: UUID, date: Date, plates: Double, set: SetSnapshot)] {
+        var best: [UUID: SetSnapshot] = [:]
+        for s in sets(for: exerciseID, in: all) where s.snapshot.kind.countsForRecords && s.snapshot.unit.isPlates {
+            let snap = s.snapshot
+            if let cur = best[snap.workoutID] {
+                if snap.weight < cur.weight - 0.001 { continue }
+                if abs(snap.weight - cur.weight) < 0.001, snap.reps <= cur.reps { continue }
+            }
+            best[snap.workoutID] = snap
+        }
+        return best.map { (workoutID: $0.key, date: $0.value.date, plates: $0.value.weight, set: $0.value) }
+            .sorted { $0.date < $1.date }
+    }
 }
 
 extension History {
     /// Sets from the most recent workout (any routine, or blank) that included
     /// this exercise. "Last time" and prefill both come from here.
-    public static func lastSession(for exerciseID: UUID, in all: [LoggedSet], excluding workoutID: UUID? = nil) -> [LoggedSet] {
-        let sets = all.filter { $0.exerciseID == exerciseID && $0.isDone && $0.snapshot.workoutID != workoutID }
+    public static func lastSession(for exerciseID: UUID, in all: [LoggedSet], excluding workoutID: UUID? = nil, plates: Bool? = nil) -> [LoggedSet] {
+        var sets = all.filter { $0.exerciseID == exerciseID && $0.isDone && $0.snapshot.workoutID != workoutID }
+        if let plates { sets = sets.filter { $0.snapshot.unit.isPlates == plates } }
         guard let latest = sets.max(by: { $0.snapshot.date < $1.snapshot.date })?.snapshot.workoutID else { return [] }
         return sets.filter { $0.snapshot.workoutID == latest }.sorted { $0.snapshot.date < $1.snapshot.date }
     }

@@ -11,9 +11,9 @@ enum LiveBridge {
 
     // MARK: Phone → watch
 
-    static func snapshot(_ context: ModelContext, unit: WeightUnit, restDefault: Int, healthEnabled: Bool?, rest: RestState?, applied: [UUID]) -> LiveWorkout {
+    static func snapshot(_ context: ModelContext, unit: WeightUnit, restDefault: Int, healthEnabled: Bool?, rest: RestState?, applied: [UUID], settingsBar: Double? = nil) -> LiveWorkout {
         let open = currentOpen(context) ?? LiftStore.openLog(context).open
-        let exercises = open.groups.map { live($0.exercise, sets: $0.sets, workout: open, unit: unit, restDefault: restDefault) }
+        let exercises = open.groups.map { live($0.exercise, sets: $0.sets, workout: open, unit: unit, restDefault: restDefault, settingsBar: settingsBar) }
         let inToday = Set(exercises.map(\.id))
         let all = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
         let used: [(Exercise, Date)] = all.compactMap { ex in
@@ -22,7 +22,7 @@ enum LiveBridge {
         }
         let recents = used.sorted { $0.1 > $1.1 }.prefix(recentsLimit)
             .filter { !inToday.contains($0.0.id) }
-            .map { live($0.0, sets: [], workout: open, unit: unit, restDefault: restDefault) }
+            .map { live($0.0, sets: [], workout: open, unit: unit, restDefault: restDefault, settingsBar: settingsBar) }
         let last = LiftStore.finishedWorkouts(context).first
         var w = LiveWorkout(workoutID: open.id, startedAt: open.startedAt, endedAt: open.endedAt, exercises: exercises,
                             rest: rest, recents: Array(recents), unit: unit, restDefault: restDefault, applied: applied,
@@ -39,7 +39,7 @@ enum LiveBridge {
         return ((try? context.fetch(d)) ?? []).first { !$0.isBackLog }
     }
 
-    static func live(_ ex: Exercise, sets: [SetEntry], workout: Workout?, unit global: WeightUnit, restDefault: Int) -> LiveExercise {
+    static func live(_ ex: Exercise, sets: [SetEntry], workout: Workout?, unit global: WeightUnit, restDefault: Int, settingsBar: Double? = nil) -> LiveExercise {
         let unit = ex.unit(global: global)
         let beat = LiftStore.beatIt(for: ex, excluding: workout, unit: unit)
         let earlier = LiftStore.history(for: ex).filter { $0.workout !== workout }.map(\.snapshot)
@@ -49,7 +49,8 @@ enum LiveBridge {
                             restSeconds: ex.restSec ?? restDefault, last: beat.last, lastDate: beat.lastDate,
                             sets: sets.map { LiveSet(id: $0.id, weight: $0.weight, unit: $0.unit, reps: $0.reps, kind: $0.kind,
                                                      isDone: $0.isDone, doneAt: $0.doneAt, source: $0.source) },
-                            equipment: ex.equipment, records: RecordFront.front(earlier))
+                            equipment: ex.equipment, records: RecordFront.front(earlier),
+                            barWeight: ex.resolvedBar(for: unit, settingsBar: settingsBar), barUnit: unit)
     }
 
     // MARK: Watch → phone
@@ -80,7 +81,7 @@ enum LiveBridge {
         return LiftStore.exercise(for: entry, context: context)
     }
 
-    static func apply(_ env: LiveEnvelope, _ context: ModelContext, unit: WeightUnit, restDefault: Int) -> Effect {
+    static func apply(_ env: LiveEnvelope, _ context: ModelContext, unit: WeightUnit, restDefault: Int, settingsBar: Double? = nil) -> Effect {
         let w = workout(for: env.workoutID, context)
         defer { _ = LiftStore.save(context) }
         switch env.command {
@@ -111,19 +112,19 @@ enum LiveBridge {
             entry.doneAt = s.doneAt ?? env.sentAt
             entry.source = "watch"
             // The phone's one prefill rule (Ben 2:16pm), same as a phone log.
-            LiftStore.prefill(ex, in: w, globalUnit: unit)
+            LiftStore.prefill(ex, in: w, globalUnit: unit, settingsBar: settingsBar)
             return .none
         case .unlogSet(let sid):
             if let set = try? context.fetch(FetchDescriptor<SetEntry>(predicate: #Predicate { $0.id == sid })).first {
                 set.isDone = false
                 set.doneAt = nil
-                if let ex = set.exercise { LiftStore.prefill(ex, in: w, globalUnit: unit) }
+                if let ex = set.exercise { LiftStore.prefill(ex, in: w, globalUnit: unit, settingsBar: settingsBar) }
             }
             return .none
         case .addExercise(let le):
             guard let ex = exercise(le.id, libraryID: le.libraryID, context) else { return .none }
             if !w.allSets.contains(where: { $0.exercise === ex }) {
-                LiftStore.addExercise(ex, to: w, globalUnit: unit, restDefault: restDefault, context: context)
+                LiftStore.addExercise(ex, to: w, globalUnit: unit, restDefault: restDefault, context: context, settingsBar: settingsBar)
             }
             return .none
         case .setRest(let exID, let seconds):

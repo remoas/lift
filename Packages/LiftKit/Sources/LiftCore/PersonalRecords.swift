@@ -33,14 +33,22 @@ public struct RecordBook: Equatable, Sendable {
     public mutating func add(_ set: SetSnapshot) {
         guard set.kind.countsForRecords, set.reps > 0 else { return }
         sets.append(set)
-        heaviestKg = max(heaviestKg, set.weightKg)
-        if let e = set.e1RMKg { bestE1RMKg = max(bestE1RMKg, e) }
-        bestVolumeKg = max(bestVolumeKg, set.volumeKg)
+        // Mass records only; stack plates are compared separately so 7 pins never beat 185 lb.
+        if set.unit.isMass {
+            heaviestKg = max(heaviestKg, set.weightKg)
+            if let e = set.e1RMKg { bestE1RMKg = max(bestE1RMKg, e) }
+            bestVolumeKg = max(bestVolumeKg, set.volumeKg)
+        }
     }
 
     /// Most reps done at `weightKg` or heavier, or nil if never lifted that heavy.
     public func mostReps(atOrAboveKg weightKg: Double) -> Int? {
-        sets.filter { $0.weightKg >= weightKg - PRDetector.toleranceKg }.map(\.reps).max()
+        sets.filter { $0.unit.isMass && $0.weightKg >= weightKg - PRDetector.toleranceKg }.map(\.reps).max()
+    }
+
+    /// Most reps at this pin count or more, among stack-plate sets only.
+    public func mostReps(atOrAbovePlates count: Double) -> Int? {
+        sets.filter { $0.unit.isPlates && $0.weight + 0.001 >= count }.map(\.reps).max()
     }
 }
 
@@ -62,11 +70,23 @@ public enum PRDetector {
     ///   *different* workout, nothing is reported.
     public static func newRecords(for candidate: SetSnapshot, history: [SetSnapshot]) -> [RecordKind] {
         guard candidate.kind.countsForRecords, candidate.reps > 0 else { return [] }
-        let earlier = history.filter { $0.id != candidate.id && $0.kind.countsForRecords && $0.reps > 0 }
+        let earlier = history.filter {
+            $0.id != candidate.id && $0.kind.countsForRecords && $0.reps > 0 && $0.unit.isPlates == candidate.unit.isPlates
+        }
         guard earlier.contains(where: { $0.workoutID != candidate.workoutID }) else { return [] }
 
         let book = book(from: earlier)
         var result: [RecordKind] = []
+        if candidate.unit.isPlates {
+            let heaviest = earlier.map(\.weight).max() ?? 0
+            if candidate.weight > heaviest + 0.001 { result.append(.heaviestWeight) }
+            if let previousBest = book.mostReps(atOrAbovePlates: candidate.weight), candidate.reps > previousBest {
+                result.append(.mostReps)
+            }
+            let bestVol = earlier.map(\.plateVolume).max() ?? 0
+            if candidate.plateVolume > bestVol + 0.001 { result.append(.bestVolume) }
+            return result
+        }
         let w = candidate.weightKg
         if w > 0, w > book.heaviestKg + toleranceKg { result.append(.heaviestWeight) }
         if let e = candidate.e1RMKg, e > book.bestE1RMKg + toleranceKg * 1.4 { result.append(.bestE1RM) }

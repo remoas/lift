@@ -32,7 +32,29 @@ public enum LoadText {
         [id, name, variant].contains { $0.localizedCaseInsensitiveContains("assisted") }
     }
 
+    /// "Add plates" or "Add weight". Live Activity / watch add " in Lift".
+    public static func addLoad(unit: WeightUnit, inLift: Bool = false) -> String {
+        let base = unit.isPlates ? "Add plates" : "Add weight"
+        return inLift ? "\(base) in Lift" : base
+    }
+
+    /// "1 plate" / "7 plates".
+    public static func plates(_ count: Double, style: Style = .full) -> String {
+        let n = UnitMath.format(count.rounded())
+        let word = abs(count.rounded() - 1) < 0.001 ? "plate" : "plates"
+        switch style {
+        case .full, .tight: return "\(n) \(word)"
+        case .tightest: return "\(n)p"
+        }
+    }
+
     public static func pair(weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind, style: Style = .full) -> String {
+        if unit.isPlates {
+            switch style {
+            case .full, .tight: return "\(plates(weight, style: .full)) × \(reps)"
+            case .tightest: return "\(plates(weight, style: .tightest))×\(reps)"
+            }
+        }
         let w = UnitMath.format(weight)
         let sym = unit.symbol
         switch kind {
@@ -66,13 +88,23 @@ public enum LoadText {
         }
     }
 
+    public static func pair(_ set: SetSnapshot, kind: LoadKind = .loaded, style: Style = .full) -> String {
+        pair(weight: set.weight, unit: set.unit, reps: set.reps, kind: kind, style: style)
+    }
+
     public static func pair(_ set: SetSnapshot, in unit: WeightUnit, step: Double, kind: LoadKind, style: Style = .full) -> String {
-        let w = UnitMath.convertLoadable(set.weight, from: set.unit, to: unit, step: step)
-        return pair(weight: w, unit: unit, reps: set.reps, kind: kind, style: style)
+        // Stack plates stay plates; never convert them into lb or kg.
+        if set.unit.isPlates {
+            return pair(weight: set.weight, unit: .plates, reps: set.reps, kind: kind, style: style)
+        }
+        let shown = unit.isMass ? unit : set.unit
+        let w = UnitMath.convertLoadable(set.weight, from: set.unit, to: shown, step: step)
+        return pair(weight: w, unit: shown, reps: set.reps, kind: kind, style: style)
     }
 
     /// The load alone, no reps: "185 lb", "Bodyweight", "BW + 25 lb", "BW − 40 lb".
     public static func loadOnly(weight: Double, unit: WeightUnit, kind: LoadKind) -> String {
+        if unit.isPlates { return plates(weight) }
         let w = "\(UnitMath.format(weight)) \(unit.symbol)"
         switch kind {
         case .loaded: return w
@@ -96,6 +128,10 @@ public enum LoadText {
     /// "bodyweight, 12 reps"; "bodyweight plus 25 pounds, 8 reps";
     /// "bodyweight minus 40 pounds, 8 reps". Never "0 pounds".
     public static func voiceOver(weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind) -> String {
+        if unit.isPlates {
+            let word = abs(weight.rounded() - 1) < 0.001 ? "plate" : "plates"
+            return "\(UnitMath.format(weight.rounded())) \(word) by \(reps)"
+        }
         let unitWord = unit == .lb ? "pounds" : "kilograms"
         let repsWord = "\(reps) reps"
         switch kind {
