@@ -100,7 +100,8 @@ struct FinishView: View {
                                 newBest: b.isAllTimeBest) {
                                 Text(b.exercise.name)
                                     .font(.body)
-                                    .lineLimit(1).minimumScaleFactor(0.85)
+                                    // Two lines at AX sizes (QA: "Side Later…"); one line at default.
+                                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             } detail: { b.compactDetail }
                         }
                     }
@@ -248,7 +249,8 @@ struct FinishView: View {
             VStack(alignment: .leading, spacing: 2) {
                 title().foregroundStyle(Theme.Colors.textPrimary)
                 Text(detail()).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
-                    .lineLimit(compact ? 1 : nil).minimumScaleFactor(compact ? 0.85 : 1)
+                    .lineLimit(compact ? 2 : nil).minimumScaleFactor(compact ? 0.85 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if exercise != nil {
                 Spacer(minLength: 0)
