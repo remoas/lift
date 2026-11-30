@@ -43,12 +43,10 @@ public struct SetRowModel: Equatable, Sendable, Identifiable {
         let last = lastTime.map { "last time \($0.replacingOccurrences(of: " × ", with: " by ").replacingOccurrences(of: "Bodyweight", with: "bodyweight"))" } ?? "first time"
         let today: String
         if weightText == nil {
-            today = "no weight yet, \(reps) reps"
-        } else if loadKind != .loaded {
-            today = "today \(LoadText.voiceOver(weight: weight, unit: unit, reps: reps, kind: loadKind))"
+            today = unit.isPlates ? "no plates yet, \(reps) reps" : "no weight yet, \(reps) reps"
         } else {
-            let unitWord = unit == .lb ? "pounds" : "kilograms"
-            today = "today \(weightText ?? "") \(unitWord) by \(reps)"
+            let shown = weight > 0 ? weight : Double(weightText ?? "") ?? 0
+            today = "today \(LoadText.voiceOver(weight: shown, unit: unit, reps: reps, kind: loadKind))"
         }
         let status = state == .best ? "Done, new best." : (isDone ? "Done." : "Not done.")
         return "Set \(number), \(last), \(today). \(status)"
@@ -104,34 +102,45 @@ public struct PRBannerContent: Equatable, Sendable {
     }
 
     public static func make(kinds: [RecordKind], exercise: String, set: SetSnapshot, history: [SetSnapshot], unit: WeightUnit, loadKind: LoadKind = .loaded) -> PRBannerContent? {
-        // Don't invent a 0 lb estimated 1RM for bodyweight / band / assisted lifts.
-        let kinds = loadKind == .loaded ? kinds : kinds.filter { $0 != .bestE1RM }
+        // Don't invent a 0 lb estimated 1RM for bodyweight / band / assisted lifts, or for stack plates.
+        let kinds = (loadKind == .loaded && !set.unit.isPlates) ? kinds : kinds.filter { $0 != .bestE1RM }
         guard let kind = top(kinds) else { return nil }
         let book = PRDetector.book(from: history)
-        let headline = LoadText.pair(weight: set.weight, unit: set.unit == unit ? set.unit : unit, reps: set.reps, kind: loadKind)
+        let shown = set.unit.isPlates ? WeightUnit.plates : (set.unit == unit || !unit.isMass ? set.unit : unit)
+        let headline = LoadText.pair(weight: set.weight, unit: shown, reps: set.reps, kind: loadKind)
         func inUnit(_ kg: Double) -> String { UnitMath.format(UnitMath.convert(kg, from: .kg, to: unit).rounded()) }
         let newE1 = set.e1RMKg.map { inUnit($0) + " " + unit.symbol }
         let why: String
         switch kind {
         case .heaviestWeight:
-            let delta = UnitMath.convert(set.weightKg - book.heaviestKg, from: .kg, to: unit)
-            var s = "Heaviest yet, up \(UnitMath.format((delta * 2).rounded() / 2)) \(unit.symbol) from \(inUnit(book.heaviestKg))."
-            if let newE1, loadKind == .loaded { s += " Estimated max is now \(newE1)." }
-            why = s
+            if set.unit.isPlates {
+                let prev = book.sets.filter { $0.unit.isPlates }.map(\.weight).max() ?? 0
+                let delta = set.weight - prev
+                why = "Heaviest yet, up \(UnitMath.format(delta)) \(WeightUnit.plates.symbol(for: delta)) from \(UnitMath.format(prev))."
+            } else {
+                let delta = UnitMath.convert(set.weightKg - book.heaviestKg, from: .kg, to: unit)
+                var s = "Heaviest yet, up \(UnitMath.format((delta * 2).rounded() / 2)) \(unit.symbol) from \(inUnit(book.heaviestKg))."
+                if let newE1, loadKind == .loaded { s += " Estimated max is now \(newE1)." }
+                why = s
+            }
         case .bestE1RM:
             let delta = UnitMath.convert((set.e1RMKg ?? 0) - book.bestE1RMKg, from: .kg, to: unit)
             why = "Your estimated max is now \(newE1 ?? ""), up \(UnitMath.format(delta.rounded()))."
         case .mostReps:
-            let prev = book.mostReps(atOrAboveKg: set.weightKg) ?? 0
+            let prev = set.unit.isPlates ? (book.mostReps(atOrAbovePlates: set.weight) ?? 0) : (book.mostReps(atOrAboveKg: set.weightKg) ?? 0)
             let d = set.reps - prev
-            let load = LoadText.pair(weight: set.weight, unit: unit, reps: set.reps, kind: loadKind)
+            let load = LoadText.pair(weight: set.weight, unit: shown, reps: set.reps, kind: loadKind)
             let at = load.replacingOccurrences(of: " × \(set.reps)", with: "")
             why = "\(set.reps) reps at \(at), \(d) more than ever."
         case .bestVolume:
-            why = "Your biggest set of \(exercise), \(UnitMath.format(UnitMath.convert(set.volumeKg, from: .kg, to: unit).rounded())) \(unit.symbol)."
+            if set.unit.isPlates {
+                why = "Your biggest set of \(exercise), \(LoadText.pair(weight: set.weight, unit: .plates, reps: set.reps, kind: loadKind))."
+            } else {
+                why = "Your biggest set of \(exercise), \(UnitMath.format(UnitMath.convert(set.volumeKg, from: .kg, to: unit).rounded())) \(unit.symbol)."
+            }
         }
         return PRBannerContent(kind: kind, exercise: exercise, headline: headline, why: why,
-                               accessibility: "New best, \(exercise), \(LoadText.voiceOver(weight: set.weight, unit: unit, reps: set.reps, kind: loadKind))")
+                               accessibility: "New best, \(exercise), \(LoadText.voiceOver(weight: set.weight, unit: shown, reps: set.reps, kind: loadKind))")
     }
 }
 

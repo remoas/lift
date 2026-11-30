@@ -92,6 +92,9 @@ public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
     /// The plate line applies to a loaded bar (Olympic, EZ or trap). Machines and Smith are left alone.
     public var usesPlates: Bool { self == .barbell || self == .ezBar || self == .trapBar }
 
+    /// Cable and selectorized stack machines can be logged as a pin count.
+    public var allowsStackPlates: Bool { self == .cable || self == .machine }
+
     /// No external load needed to tick a set.
     public var allowsZeroWeight: Bool { self == .bodyweight || self == .band }
 }

@@ -340,11 +340,11 @@ struct RestLockScreenView: View {
                     ExerciseName(name: model.state.exercise)
                         .font(.body.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
                     if model.isReady {
-                        Text(model.state.needsWeight ? "Add weight in Lift" : model.state.readyLine)
+                        Text(model.state.needsWeight ? LoadText.addLoad(unit: model.state.unit, inLift: true) : model.state.readyLine)
                             .font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
                             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                     } else if model.state.needsWeight {
-                        Text("Add weight in Lift").font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
+                        Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
                     } else {
                         if model.isResting {
                             ViewThatFits(in: .horizontal) {
@@ -425,7 +425,7 @@ struct RestExpandedLeading: View {
                 .font(.body.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
             BeatLine(model: model, color: RestTokens.islandSecondary, font: .footnote)
             if model.state.needsWeight {
-                Text("Add weight in Lift").font(.footnote).foregroundStyle(RestTokens.islandSecondary)
+                Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.footnote).foregroundStyle(RestTokens.islandSecondary)
             } else if let last = model.state.lastLine {
                 Text(last).font(.footnote).foregroundStyle(RestTokens.islandSecondary).monospacedDigit().lineLimit(1)
             } else if !model.isReady {

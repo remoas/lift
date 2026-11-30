@@ -51,7 +51,11 @@ public struct SetSnapshot: Hashable, Codable, Sendable, Identifiable {
         self.date = date
     }
 
-    public var weightKg: Double { UnitMath.kilograms(weight, unit) }
-    public var e1RMKg: Double? { OneRepMax.epley(weightKg: weightKg, reps: reps) }
-    public var volumeKg: Double { weightKg * Double(max(reps, 0)) }
+    public var isPlates: Bool { unit.isPlates }
+    /// Kilograms of mass. 0 for stack plates (they have no kilogram equivalent).
+    public var weightKg: Double { unit.isMass ? UnitMath.kilograms(weight, unit) : 0 }
+    public var e1RMKg: Double? { unit.isMass ? OneRepMax.epley(weightKg: weightKg, reps: reps) : nil }
+    public var volumeKg: Double { unit.isMass ? weightKg * Double(max(reps, 0)) : 0 }
+    /// Stack-pin count × reps, for comparing plate sets with each other.
+    public var plateVolume: Double { unit.isPlates ? weight * Double(max(reps, 0)) : 0 }
 }

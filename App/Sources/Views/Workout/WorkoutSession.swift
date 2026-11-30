@@ -59,7 +59,7 @@ final class WorkoutSession {
 
     func previous(for set: SetEntry) -> SetEntry? {
         guard let ex = set.exercise else { return nil }
-        let last = LiftStore.lastSessionSets(for: ex, excluding: workout)
+        let last = LiftStore.lastSessionSets(for: ex, excluding: workout, plates: set.unit.isPlates)
         let index = groups.first(where: { $0.exercise === ex })?.sets.firstIndex(where: { $0 === set }) ?? 0
         return index < last.count ? last[index] : nil
     }
@@ -67,7 +67,7 @@ final class WorkoutSession {
     func rowModel(for set: SetEntry, number: Int) -> SetRowModel {
         let unit = set.unit
         let state: SetRowState = set.isDone ? (bestIDs.contains(set.id) ? .best : .done) : (set === currentSet ? .current : .upcoming)
-        let secondary: String? = settings.showOtherUnit && set.weight > 0
+        let secondary: String? = settings.showOtherUnit && set.weight > 0 && unit.isMass
             ? "\(UnitMath.format(UnitMath.convertLoadable(set.weight, from: unit, to: unit.other, step: unit.other.defaultStep / 2))) \(unit.other.symbol)"
             : nil
         // Last time lives on the exercise's Last line now, not per row.
@@ -213,7 +213,7 @@ final class WorkoutSession {
             let other = nextEx !== set.exercise
             if other { LiftStore.prefill(nextEx, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: nextEx)) }
             let pair: String
-            if next.needsWeight { pair = "Add weight in Lift" }
+            if next.needsWeight { pair = LoadText.addLoad(unit: next.unit, inLift: true) }
             else { pair = LoadText.pair(weight: next.weight, unit: next.unit, reps: next.reps, kind: nextEx.loadKind) }
             restNextText = other ? "\(nextEx.name) · \(pair)" : pair
         } else {

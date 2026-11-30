@@ -131,8 +131,9 @@ enum LiftStore {
     }
 
     /// Sets from the most recent finished workout that included this exercise.
-    static func lastSessionSets(for exercise: Exercise, excluding workout: Workout? = nil) -> [SetEntry] {
-        let sets = (exercise.sets ?? []).filter { $0.isDone && $0.workout?.endedAt != nil && $0.workout !== workout }
+    static func lastSessionSets(for exercise: Exercise, excluding workout: Workout? = nil, plates: Bool? = nil) -> [SetEntry] {
+        var sets = (exercise.sets ?? []).filter { $0.isDone && $0.workout?.endedAt != nil && $0.workout !== workout }
+        if let plates { sets = sets.filter { $0.unit.isPlates == plates } }
         guard let latest = sets.compactMap(\.workout).max(by: { $0.startedAt < $1.startedAt }) else { return [] }
         return sets.filter { $0.workout === latest }.sorted { $0.order < $1.order }
     }
@@ -163,7 +164,7 @@ enum LiftStore {
 
     /// The one source for the Last line, the Target line and the prefill (AC 64).
     static func beatIt(for exercise: Exercise, excluding workout: Workout?, unit: WeightUnit) -> BeatIt {
-        let sets = lastSessionSets(for: exercise, excluding: workout).filter { $0.kind != .warmup }
+        let sets = lastSessionSets(for: exercise, excluding: workout, plates: unit.isPlates).filter { $0.kind != .warmup }
         let step = exercise.step(for: unit)
         let last = sets.map { SetTarget(weight: UnitMath.convertLoadable($0.weight, from: $0.unit, to: unit, step: step), reps: $0.reps) }
         let kind = exercise.loadKind
@@ -216,7 +217,9 @@ enum LiftStore {
         var justLogged: SetTarget?
         for (i, s) in sets.enumerated() {
             if s.isDone {
-                justLogged = SetTarget(weight: UnitMath.convert(s.weight, from: s.unit, to: u), reps: s.reps)
+                if s.unit.isPlates == u.isPlates {
+                    justLogged = SetTarget(weight: UnitMath.convertLoadable(s.weight, from: s.unit, to: u, step: exercise.step(for: u)), reps: s.reps)
+                }
                 continue
             }
             let lastTime = i < beat.last.count ? beat.last[i] : beat.last.last
@@ -225,6 +228,22 @@ enum LiftStore {
             s.weight = BarWeight.floor(v.weight, bar: bar, usesPlates: exercise.equipment.usesPlates)
             s.unit = u
             s.reps = v.reps
+        }
+    }
+
+    /// Switch a cable or stack machine between Weight and Plates. Unlogged sets
+    /// in this workout take the new unit with no conversion, then re-prefill
+    /// from the last session in the same unit.
+    static func setLogAsPlates(_ exercise: Exercise, _ on: Bool, in workout: Workout?, globalUnit: WeightUnit, settingsBar: Double? = nil) {
+        guard on == false || exercise.equipment.allowsStackPlates else { return }
+        exercise.logAsPlates = on
+        let unit = exercise.unit(global: globalUnit)
+        if let workout {
+            for s in workout.allSets where s.exercise === exercise && !s.isDone {
+                s.unit = unit
+                s.weight = 0
+            }
+            prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
         }
     }
 

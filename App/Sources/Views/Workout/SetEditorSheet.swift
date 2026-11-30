@@ -30,8 +30,14 @@ struct SetEditorSheet: View {
     private var loadKind: LoadKind { exercise?.loadKind ?? .loaded }
     private var isBodyweightLike: Bool { loadKind != .loaded }
     private var showWeightField: Bool { !isBodyweightLike || addingWeight || entry.weight > 0 }
-    private var addWeightLabel: String { loadKind == .assisted ? "+ Add assistance" : "+ Add weight" }
-    private var weightFieldLabel: String { loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight" }
+    private var addWeightLabel: String {
+        if entry.unit.isPlates { return "+ Add plates" }
+        return loadKind == .assisted ? "+ Add assistance" : "+ Add weight"
+    }
+    private var weightFieldLabel: String {
+        if entry.unit.isPlates { return "Plates" }
+        return loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight"
+    }
     private var usesPlates: Bool { exercise?.equipment.usesPlates == true }
     private var currentBar: Double {
         exercise?.resolvedBar(for: entry.unit, settingsBar: settings.plates(for: entry.unit).bar)
@@ -115,20 +121,36 @@ struct SetEditorSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: Theme.Size.hit)
                 }
-                Picker("Unit", selection: unitBinding) {
-                    ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
+                if exercise?.equipment.allowsStackPlates == true {
+                    Menu {
+                        Picker("Load", selection: platesModeBinding) {
+                            Text("Weight").tag(false)
+                            Text("Plates").tag(true)
+                        }
+                    } label: {
+                        Text(entry.unit.isPlates ? "Plates ▾" : "Weight ▾")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .frame(minHeight: Theme.Size.hit)
+                    }
+                    .accessibilityLabel(entry.unit.isPlates ? "Plates" : "Weight")
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 96)
-                .accessibilityLabel("Unit for \(exercise?.name ?? "this exercise")")
+                if !entry.unit.isPlates {
+                    Picker("Unit", selection: unitBinding) {
+                        ForEach(WeightUnit.massUnits) { Text($0.symbol).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 96)
+                    .accessibilityLabel("Unit for \(exercise?.name ?? "this exercise")")
+                }
             }
 
             if showWeightField {
-                stepperRow(minus: StepperCircle(symbol: "minus", label: loadKind == .assisted ? "Less assistance" : "Less weight") { adjustWeight(-step) },
-                           plus: StepperCircle(symbol: "plus", label: loadKind == .assisted ? "More assistance" : "More weight") { adjustWeight(step) }) {
+                stepperRow(minus: StepperCircle(symbol: "minus", label: platesStepLabel(minus: true)) { adjustWeight(-step) },
+                           plus: StepperCircle(symbol: "plus", label: platesStepLabel(minus: false)) { adjustWeight(step) }) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                         TextField("0", text: $weightText)
-                            .keyboardType(.decimalPad)
+                            .keyboardType(entry.unit.isPlates ? .numberPad : .decimalPad)
                             .focused($focus, equals: .weight)
                             .font(Theme.Fonts.numeralHero(heroSize))
                             .multilineTextAlignment(.center)
@@ -284,6 +306,21 @@ struct SetEditorSheet: View {
             for s in entry.workout?.allSets ?? [] where s.exercise === exercise && !s.isDone && s.kind != .warmup {
                 s.restSeconds = v
             }
+        })
+    }
+
+    private func platesStepLabel(minus: Bool) -> String {
+        if entry.unit.isPlates { return minus ? "Fewer plates" : "More plates" }
+        if loadKind == .assisted { return minus ? "Less assistance" : "More assistance" }
+        return minus ? "Less weight" : "More weight"
+    }
+
+    private var platesModeBinding: Binding<Bool> {
+        Binding(get: { exercise?.logAsPlates == true }, set: { on in
+            guard let ex = exercise else { return }
+            LiftStore.setLogAsPlates(ex, on, in: entry.workout, globalUnit: settings.unit,
+                                     settingsBar: settings.plates(for: settings.unit).bar)
+            syncTexts()
         })
     }
 

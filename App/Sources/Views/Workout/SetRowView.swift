@@ -68,10 +68,10 @@ struct SetRowView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                     if model.weightText == nil {
-                        Text("Add weight").font(.body.weight(.semibold))
+                        Text(model.unit.isPlates ? "Add plates" : "Add weight").font(.body.weight(.semibold))
                             .foregroundStyle(model.state == .current ? Theme.Colors.accentText : Theme.Colors.textSecondary)
                         Text("× \(model.reps)").font(valueFont)
-                    } else if model.loadKind != .loaded {
+                    } else if model.unit.isPlates || model.loadKind != .loaded {
                         // "Bodyweight × 12" or "BW + 25 lb × 8", never "0 lb × 12".
                         Text(LoadText.pair(weight: model.weight, unit: model.unit, reps: model.reps, kind: model.loadKind))
                             .font(valueFont)

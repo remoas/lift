@@ -497,7 +497,7 @@ struct CreateExerciseForm: View {
                     }
                     Picker("Unit", selection: $unit) {
                         Text("Use default").tag(WeightUnit?.none)
-                        ForEach(WeightUnit.allCases) { Text($0.symbol).tag(WeightUnit?.some($0)) }
+                        ForEach(WeightUnit.massUnits) { Text($0.symbol).tag(WeightUnit?.some($0)) }
                     }
                 } footer: {
                     if let error { Text(error).foregroundStyle(Theme.Colors.danger) }

@@ -314,15 +314,20 @@ public enum LiveReducer {
 /// with weight and reps), so the phone sends only these to the watch.
 public enum RecordFront {
     public static func front(_ sets: [SetSnapshot]) -> [SetSnapshot] {
-        let s = sets.filter { $0.kind.countsForRecords && $0.reps > 0 }
-            .sorted { ($0.weightKg, $0.reps) > ($1.weightKg, $1.reps) }
-        var out: [SetSnapshot] = []
-        var bestReps = 0
-        for x in s where x.reps > bestReps {
-            out.append(x)
-            bestReps = x.reps
+        func pareto(_ group: [SetSnapshot], heavier: (SetSnapshot, SetSnapshot) -> Bool) -> [SetSnapshot] {
+            let s = group.sorted(by: heavier)
+            var out: [SetSnapshot] = []
+            var bestReps = 0
+            for x in s where x.reps > bestReps {
+                out.append(x)
+                bestReps = x.reps
+            }
+            return out
         }
-        return out
+        let all = sets.filter { $0.kind.countsForRecords && $0.reps > 0 }
+        let mass = pareto(all.filter(\.unit.isMass)) { ($0.weightKg, $0.reps) > ($1.weightKg, $1.reps) }
+        let pins = pareto(all.filter(\.unit.isPlates)) { ($0.weight, $0.reps) > ($1.weight, $1.reps) }
+        return mass + pins
     }
 }
 
@@ -388,7 +393,7 @@ public enum BeatItText {
         let shared = compact && sets.count > 1 && Set(sets.map(\.weight)).count == 1
         return sets.enumerated().map { i, s in
             if shared && i > 0 { return "\(s.reps)" }
-            if kind != .loaded {
+            if unit.isPlates || kind != .loaded {
                 return LoadText.pair(weight: s.weight, unit: unit, reps: s.reps, kind: kind, style: .full)
             }
             return "\(UnitMath.format(s.weight))×\(s.reps)"
