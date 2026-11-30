@@ -482,6 +482,11 @@ struct ExercisePage: View {
         }
     }
 
+    /// Floor the Crown at the bar for a plate-loaded lift.
+    private var watchBarFloor: Double {
+        BarWeight.startingWeight(equipment: exercise.equipment, unit: exercise.unit, chosen: exercise.barWeight, chosenUnit: exercise.barUnit)
+    }
+
     /// What will be logged: tap the weight or the reps, then the Crown changes it.
     private var valueRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -490,7 +495,7 @@ struct ExercisePage: View {
                     .modifier(CrownFocusRing(on: active == .weight))
                     .focusable(active == .weight).focused($focus, equals: .weight)
                     .focusEffectDisabled()
-                    .digitalCrownRotation($weight, from: 0, through: 1500, by: exercise.step, sensitivity: .low,
+                    .digitalCrownRotation($weight, from: watchBarFloor, through: 1500, by: exercise.step, sensitivity: .low,
                                           isContinuous: false, isHapticFeedbackEnabled: true)
                     .onTapGesture { take(.weight) }
                 Text("×").padding(.horizontal, 2)

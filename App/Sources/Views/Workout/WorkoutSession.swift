@@ -55,6 +55,7 @@ final class WorkoutSession {
     var allDone: Bool { !workout.allSets.isEmpty && setsLeft == 0 }
 
     func unit(for exercise: Exercise) -> WeightUnit { exercise.unit(global: settings.unit) }
+    func settingsBar(for exercise: Exercise) -> Double { settings.plates(for: unit(for: exercise)).bar }
 
     func previous(for set: SetEntry) -> SetEntry? {
         guard let ex = set.exercise else { return nil }
@@ -137,7 +138,7 @@ final class WorkoutSession {
         lastLoggedExercise = set.exercise
         detectRecords(set)
         // Later sets prefill with what was just logged (AC 64, Ben 2:16 pm).
-        if let ex = set.exercise { LiftStore.prefill(ex, in: workout, globalUnit: settings.unit); _ = LiftStore.save(context) }
+        if let ex = set.exercise { LiftStore.prefill(ex, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: ex)); _ = LiftStore.save(context) }
         if !workout.isBackLog, settings.autoStartRest { startRest(after: set) }
     }
 
@@ -152,7 +153,7 @@ final class WorkoutSession {
     func absorbActivityLog(_ set: SetEntry) {
         lastLoggedExercise = set.exercise
         detectRecords(set)
-        if let ex = set.exercise { LiftStore.prefill(ex, in: workout, globalUnit: settings.unit); _ = LiftStore.save(context) }
+        if let ex = set.exercise { LiftStore.prefill(ex, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: ex)); _ = LiftStore.save(context) }
         if !workout.isBackLog, settings.autoStartRest, rest == nil { startRest(after: set) }
         else if !workout.isBackLog, rest == nil { RestActivityController.shared.presentReady() }
     }
@@ -210,7 +211,7 @@ final class WorkoutSession {
             // Next is the prefill (N3). Another exercise: prefill its first set at
             // the target and name it ("Shoulder Press · 110 × 9").
             let other = nextEx !== set.exercise
-            if other { LiftStore.prefill(nextEx, in: workout, globalUnit: settings.unit) }
+            if other { LiftStore.prefill(nextEx, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: nextEx)) }
             let pair: String
             if next.needsWeight { pair = "Add weight in Lift" }
             else { pair = LoadText.pair(weight: next.weight, unit: next.unit, reps: next.reps, kind: nextEx.loadKind) }
@@ -404,11 +405,11 @@ final class WorkoutSession {
     }
 
     func addExercise(_ exercise: Exercise) {
-        LiftStore.addExercise(exercise, to: workout, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context)
+        LiftStore.addExercise(exercise, to: workout, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context, settingsBar: settingsBar(for: exercise))
     }
 
     func swap(_ old: Exercise, for new: Exercise) {
-        LiftStore.swap(old, for: new, in: workout, globalUnit: settings.unit, context: context)
+        LiftStore.swap(old, for: new, in: workout, globalUnit: settings.unit, context: context, settingsBar: settingsBar(for: new))
         bestIDs = LiftStore.bestSetIDs(in: workout)
     }
 
@@ -446,7 +447,7 @@ final class WorkoutSession {
     /// Rep goal for the Target rule; re-derives this workout's unlogged prefill.
     func setRepGoal(for exercise: Exercise, _ goal: Int) {
         exercise.repGoal = min(max(goal, 3), 30)
-        LiftStore.prefill(exercise, in: workout, globalUnit: settings.unit)
+        LiftStore.prefill(exercise, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: exercise))
         save()
     }
 

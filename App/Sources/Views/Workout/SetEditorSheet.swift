@@ -32,6 +32,16 @@ struct SetEditorSheet: View {
     private var showWeightField: Bool { !isBodyweightLike || addingWeight || entry.weight > 0 }
     private var addWeightLabel: String { loadKind == .assisted ? "+ Add assistance" : "+ Add weight" }
     private var weightFieldLabel: String { loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight" }
+    private var usesPlates: Bool { exercise?.equipment.usesPlates == true }
+    private var currentBar: Double {
+        exercise?.resolvedBar(for: entry.unit, settingsBar: settings.plates(for: entry.unit).bar)
+            ?? settings.plates(for: entry.unit).bar
+    }
+    private var plateSet: PlateSet { settings.plates(for: entry.unit).withBar(currentBar) }
+    private var barOptions: [Double] {
+        guard let ex = exercise else { return [] }
+        return BarWeight.options(for: ex.equipment, unit: entry.unit, including: currentBar)
+    }
 
 
     private var ax: Bool { typeSize.isAccessibilitySize }
@@ -187,21 +197,39 @@ struct SetEditorSheet: View {
                 .accessibilityLabel(addWeightLabel)
             }
 
-            if exercise?.equipment.usesPlates == true, entry.weight > 0 {
-                let plates = settings.plates(for: entry.unit)
-                VStack(spacing: Theme.Spacing.s1) {
-                    let load = PlateCalculator.load(target: entry.weight, using: plates)
-                    // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
-                    if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
-                        PlateDiagram(perSide: load.perSide, unit: entry.unit)
+            if usesPlates {
+                Menu {
+                    Picker("Bar", selection: barBinding) {
+                        ForEach(barOptions, id: \.self) { w in
+                            Text("\(UnitMath.format(w)) \(entry.unit.symbol)")
+                                .monospacedDigit()
+                                .tag(w)
+                        }
                     }
-                    Text(WeightText.plateLine(target: entry.weight, plates: plates))
-                        .font(Theme.Fonts.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                } label: {
+                    Text("Bar \(UnitMath.format(currentBar)) \(entry.unit.symbol) ▾")
+                        .font(.subheadline.monospacedDigit())
                         .foregroundStyle(Theme.Colors.textSecondary)
-                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
                 }
-                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Bar, \(UnitMath.format(currentBar)) \(entry.unit.symbol)")
+
+                if entry.weight > 0 {
+                    let plates = plateSet
+                    VStack(spacing: Theme.Spacing.s1) {
+                        let load = PlateCalculator.load(target: entry.weight, using: plates)
+                        // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
+                        if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
+                            PlateDiagram(perSide: load.perSide, unit: entry.unit)
+                        }
+                        Text(WeightText.plateLine(target: entry.weight, plates: plates))
+                            .font(Theme.Fonts.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
 
             Text("Reps").sectionLabel()
@@ -263,17 +291,34 @@ struct SetEditorSheet: View {
         Binding(get: { entry.unit }, set: { newUnit in
             guard newUnit != entry.unit else { return }
             // Converts the shown value; never rewrites saved sets.
-            entry.weight = UnitMath.convertLoadable(entry.weight, from: entry.unit, to: newUnit, step: newUnit.defaultStep)
+            let converted = UnitMath.convertLoadable(entry.weight, from: entry.unit, to: newUnit, step: newUnit.defaultStep)
             entry.unit = newUnit
+            let bar = exercise?.resolvedBar(for: newUnit, settingsBar: settings.plates(for: newUnit).bar) ?? settings.plates(for: newUnit).bar
+            entry.weight = BarWeight.floor(converted, bar: bar, usesPlates: usesPlates)
             exercise?.unitOverride = newUnit == settings.unit ? nil : newUnit
             exercise?.plateStep = nil
             syncTexts()
         })
     }
 
+    /// Picking a bar is per-exercise. If this unlogged set is still just the old bar (or below the new one), it moves with the choice.
+    private var barBinding: Binding<Double> {
+        Binding(get: { currentBar }, set: { newBar in
+            guard let ex = exercise else { return }
+            let old = currentBar
+            ex.barWeight = newBar
+            ex.barUnit = entry.unit
+            if !entry.isDone, abs(entry.weight - old) < 0.001 || entry.weight < newBar {
+                entry.weight = newBar
+            }
+            syncTexts()
+        })
+    }
+
     private func adjustWeight(_ delta: Double) {
         Haptics.step()
-        entry.weight = max(0, UnitMath.round(entry.weight + delta, toStep: min(step, abs(delta))))
+        let raw = max(0, UnitMath.round(entry.weight + delta, toStep: min(step, abs(delta))))
+        entry.weight = BarWeight.floor(raw, bar: currentBar, usesPlates: usesPlates)
         if isBodyweightLike {
             addingWeight = entry.weight > 0 || delta > 0
             if entry.weight == 0 { addingWeight = false }

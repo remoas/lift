@@ -25,6 +25,9 @@ final class Exercise {
     var unitOverrideRaw: String?
     /// nil = the unit's default step (5 lb / 2.5 kg).
     var plateStep: Double?
+    /// Chosen bar, in `barUnit`. nil = the standard bar for this equipment (or Settings' bar).
+    var barWeight: Double? = nil
+    var barUnitRaw: String? = nil
     /// Default rep range when the exercise is added somewhere.
     var repMin: Int = 8
     var repMax: Int = 12
@@ -107,6 +110,21 @@ final class Exercise {
         // A custom step is stored in the exercise's own unit.
         if let plateStep, unitOverride == nil || unitOverride == unit { return plateStep }
         return unit.defaultStep
+    }
+
+    var barUnit: WeightUnit? {
+        get { barUnitRaw.flatMap(WeightUnit.init(rawValue:)) }
+        set { barUnitRaw = newValue?.rawValue }
+    }
+
+    /// The bar this exercise uses, in `unit`.
+    func resolvedBar(for unit: WeightUnit, settingsBar: Double? = nil) -> Double {
+        BarWeight.resolved(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit, settingsBar: settingsBar)
+    }
+
+    /// First-time default; 0 when this isn't a loaded bar.
+    func startingWeight(for unit: WeightUnit, settingsBar: Double? = nil) -> Double {
+        BarWeight.startingWeight(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit, settingsBar: settingsBar)
     }
 
     var repRange: ClosedRange<Int> { min(repMin, repMax)...max(repMin, repMax) }

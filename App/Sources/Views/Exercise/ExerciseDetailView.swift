@@ -205,7 +205,7 @@ struct ExerciseDetailView: View {
         if let session = RestDock.shared.session, session.workout === w {
             session.addExercise(exercise)
         } else {
-            LiftStore.addExercise(exercise, to: w, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context)
+            LiftStore.addExercise(exercise, to: w, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context, settingsBar: settings.plates(for: exercise.unit(global: settings.unit)).bar)
         }
         Haptics.step()
         let ex = exercise
@@ -446,6 +446,15 @@ struct ExerciseDetailView: View {
             Text("Plate step \(UnitMath.format(exercise.step(for: unit))) \(unit.symbol)").monospacedDigit()
         }
         .frame(minHeight: Theme.Size.hit)
+        if exercise.equipment.usesPlates {
+            let bar = exercise.resolvedBar(for: unit, settingsBar: settings.plates(for: unit).bar)
+            Picker("Bar", selection: Binding(get: { bar }, set: { exercise.barWeight = $0; exercise.barUnit = unit })) {
+                ForEach(BarWeight.options(for: exercise.equipment, unit: unit, including: bar), id: \.self) { w in
+                    Text("\(UnitMath.format(w)) \(unit.symbol)").monospacedDigit().tag(w)
+                }
+            }
+            .frame(minHeight: Theme.Size.hit)
+        }
         Picker("Unit", selection: Binding(get: { exercise.unitOverride }, set: { exercise.unitOverride = $0; exercise.plateStep = nil })) {
             Text("Use default (\(settings.unit.symbol))").tag(WeightUnit?.none)
             ForEach(WeightUnit.allCases) { Text($0.symbol).tag(WeightUnit?.some($0)) }

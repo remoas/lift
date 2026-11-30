@@ -111,7 +111,8 @@ final class PhoneSync: NSObject {
         guard let session, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
               let container, let settings else { return }
         let live = LiveBridge.snapshot(container.mainContext, unit: settings.unit, restDefault: settings.workingRestSeconds,
-                                       healthEnabled: settings.healthEnabled, rest: rest, applied: applied)
+                                       healthEnabled: settings.healthEnabled, rest: rest, applied: applied,
+                                       settingsBar: settings.plates(for: settings.unit).bar)
         watchSessionActive = live.watchSessionActive
         guard let data = LiveCoding.encode(live), data != lastSent else { return }
         lastSent = data
@@ -125,7 +126,7 @@ final class PhoneSync: NSObject {
         guard let env = LiveCoding.decode(LiveEnvelope.self, from: data), let container, let settings else { return }
         guard !applied.contains(env.id) else { schedulePush(now: true); return }
         let context = container.mainContext
-        let effect = LiveBridge.apply(env, context, unit: settings.unit, restDefault: settings.workingRestSeconds)
+        let effect = LiveBridge.apply(env, context, unit: settings.unit, restDefault: settings.workingRestSeconds, settingsBar: settings.plates(for: settings.unit).bar)
         applied = LiveReducer.remember(env.id, in: applied)
         UserDefaults.standard.set(applied.map(\.uuidString), forKey: "lift.live.applied")
         switch effect {
