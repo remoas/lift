@@ -92,6 +92,8 @@ targets:
     # +30s / Skip are LiveActivityIntents that run in Lift's process.
     type: app-extension
     platform: iOS
+    # iOS 18: the .small family (Apple Watch Smart Stack) and activityFamily.
+    deploymentTarget: "18.0"
     sources:
       - path: Widgets/Sources
       - path: Shared/LiveActivity

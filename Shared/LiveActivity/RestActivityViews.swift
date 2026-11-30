@@ -387,9 +387,10 @@ struct RestLockScreenView: View {
             Text(RestActivityText.restOver(setNumber: model.state.setNumber))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
                 .lineLimit(1)
-        } else if let n = model.state.setNumber {
-            Text("Set \(n)")
+        } else if let set = model.state.setLabel {
+            Text(set)
                 .font(.subheadline.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
+                .monospacedDigit()
                 .lineLimit(1)
         }
     }
@@ -416,9 +417,10 @@ struct RestExpandedLeading: View {
             if model.over {
                 Text(RestActivityText.restOver(setNumber: model.state.setNumber))
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary).lineLimit(1)
-            } else if let n = model.state.setNumber {
-                Text("Set \(n)")
+            } else if let set = model.state.setLabel {
+                Text(set)
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                    .monospacedDigit()
                     .lineLimit(1)
             }
             ExerciseName(name: model.state.exercise)
@@ -519,5 +521,74 @@ struct RestMinimal: View {
                 .foregroundStyle(RestTokens.islandPrimary)
                 .monospacedDigit()
         }
+    }
+}
+
+/// Apple Watch Smart Stack (the .small activity family, watchOS 11+), replacing
+/// the compact Island pair the system showed before (a ring, "Lift", 1:11).
+/// Always dark. Resting: the Ember ring and a live m:ss, the name, then the next
+/// set. Ready or rest over: "Set 3 of 4", the name, the load and Log set.
+/// The Log set button runs LogSetIntent on the iPhone, like the Lock Screen one.
+struct RestSmallView: View {
+    let model: RestActivityModel
+    @Environment(\.isLuminanceReduced) private var aod
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if model.isResting {
+                HStack(alignment: .center, spacing: 6) {
+                    MiniRing(model: model, size: 20, line: 2.5, tint: RestTokens.emberDark.opacity(aod ? 0.6 : 1))
+                    RestTime(model: model)
+                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .foregroundStyle(RestTokens.islandPrimary)
+                    Spacer(minLength: 0)
+                }
+                ExerciseName(name: model.state.exercise)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                if model.state.needsWeight {
+                    Text("Add weight in Lift").font(.caption2).foregroundStyle(RestTokens.islandSecondary)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(model.state.ladder, id: \.self) { Text("Next: \($0)").lineLimit(1).fixedSize() }
+                        Text(model.state.load).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .font(.caption2).foregroundStyle(RestTokens.islandSecondary).monospacedDigit()
+                }
+            } else {
+                HStack(spacing: 4) {
+                    Text(model.over ? "Rest over" : (model.state.setLabel ?? "Next set"))
+                        .font(.caption2.weight(.semibold)).foregroundStyle(RestTokens.emberDark)
+                        .monospacedDigit().lineLimit(1)
+                    if model.over, let set = model.state.setLabel {
+                        Text("· \(set)").font(.caption2).foregroundStyle(RestTokens.islandSecondary)
+                            .monospacedDigit().lineLimit(1)
+                    }
+                }
+                ExerciseName(name: model.state.exercise)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                HStack(spacing: 6) {
+                    Text(model.state.needsWeight ? "Add weight in Lift" : model.state.load)
+                        .font(.footnote.weight(.semibold)).fontDesign(.rounded)
+                        .foregroundStyle(RestTokens.islandPrimary)
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    if !model.state.needsWeight && !aod {
+                        Button(intent: LogSetIntent()) {
+                            // A 32 pt Ember capsule inside a 44 pt target (Ben's 44 pt rule).
+                            Text("Log set").font(.caption.weight(.semibold))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 12).frame(minHeight: 32)
+                                .background(RestTokens.emberDark, in: Capsule())
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Log set, \(model.state.load)")
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 2)
     }
 }

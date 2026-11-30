@@ -15,10 +15,7 @@ struct LiftWidgetsBundle: WidgetBundle {
 struct RestLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestActivityAttributes.self) { context in
-            let model = RestActivityModel(state: context.state, isStale: context.isStale)
-            RestLockScreenView(model: model)
-                .activityBackgroundTint(model.state.highlight ? RestDynamic.accentSoft : RestDynamic.raised)
-                .activitySystemActionForegroundColor(RestDynamic.primary)
+            RestActivityContent(model: RestActivityModel(state: context.state, isStale: context.isStale))
                 .widgetURL(RestLinks.workout)
         } dynamicIsland: { context in
             let model = RestActivityModel(state: context.state, isStale: context.isStale)
@@ -35,6 +32,28 @@ struct RestLiveActivity: Widget {
             }
             .widgetURL(RestLinks.workout)
             .keylineTint(RestTokens.emberDark)
+        }
+        // watchOS 11 Smart Stack (and CarPlay) draw RestSmallView instead of the
+        // compact Island pair (the ring, "Lift" and a timer Ben found basic).
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+/// The Lock Screen card (.medium) or the Smart Stack tile (.small).
+struct RestActivityContent: View {
+    let model: RestActivityModel
+    @Environment(\.activityFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .small:
+            RestSmallView(model: model)
+                .environment(\.colorScheme, .dark)
+                .activityBackgroundTint(nil)
+        default:
+            RestLockScreenView(model: model)
+                .activityBackgroundTint(model.state.highlight ? RestDynamic.accentSoft : RestDynamic.raised)
+                .activitySystemActionForegroundColor(RestDynamic.primary)
         }
     }
 }
