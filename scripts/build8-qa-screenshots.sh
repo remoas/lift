@@ -44,19 +44,25 @@ sleep 3
 xcrun simctl io "$UDID" screenshot "$OUT/island-real-compact-dark.png" >/dev/null || true
 xcrun simctl terminate "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-# Real Island, expanded: IslandCapture long-presses it; shoot while it holds.
-( env TEST_RUNNER_LIFT_ISLAND=1 xcodebuild test-without-building -project Lift.xcodeproj -scheme Lift \
-    -destination "id=$UDID" -derivedDataPath build/dd -only-testing:LiftUITests/IslandCapture/testExpandIsland >> "$LOG" 2>&1 \
-    && echo "island test passed" >> "$LOG" || echo "island test FAILED" >> "$LOG" ) &
-XB=$!
-for _ in $(seq 1 240); do
-  xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE" && break
-  kill -0 "$XB" 2>/dev/null || break
-  sleep 0.5
-done
-sleep 9
-xcrun simctl io "$UDID" screenshot "$OUT/island-real-expanded-dark.png" >/dev/null || true
-sleep 2
-xcrun simctl io "$UDID" screenshot "$OUT/island-real-expanded-dark-2.png" >/dev/null || true
-wait "$XB"
+# Real Island via XCUIScreen (IslandCapture): compact on Home, then long-pressed.
+rm -rf build/island.xcresult build/island-att
+env TEST_RUNNER_LIFT_ISLAND=1 xcodebuild test-without-building -project Lift.xcodeproj -scheme Lift \
+  -destination "id=$UDID" -derivedDataPath build/dd -resultBundlePath build/island.xcresult \
+  -only-testing:LiftUITests/IslandCapture/testExpandIsland >> "$LOG" 2>&1 \
+  && echo "island test passed" >> "$LOG" || echo "island test FAILED" >> "$LOG"
+mkdir -p build/island-att
+xcrun xcresulttool export attachments --path build/island.xcresult --output-path build/island-att >> "$LOG" 2>&1 || echo "attachment export FAILED" >> "$LOG"
+cat build/island-att/manifest.json >> "$LOG" 2>/dev/null || true
+python3 - "$OUT" <<'PY' >> "$LOG" 2>&1
+import json, shutil, sys, os
+out = sys.argv[1]
+m = json.load(open("build/island-att/manifest.json"))
+for t in m:
+    for a in t.get("attachments", []):
+        name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+        base = next((k for k in ("island-compact-home", "island-expanded-a", "island-expanded-b") if k in name), None)
+        if base:
+            dst = os.path.join(out, f"island-real-{base.replace('island-', '')}-dark.png")
+            shutil.copy(os.path.join("build/island-att", a["exportedFileName"]), dst); print("copied", dst)
+PY
 ls "$OUT" | wc -l
