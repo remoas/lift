@@ -543,8 +543,7 @@ struct RestSmallView: View {
                         .foregroundStyle(RestTokens.islandPrimary)
                     Spacer(minLength: 0)
                 }
-                ExerciseName(name: model.state.exercise)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                SmallTileName(name: model.state.exercise)
                 if model.state.needsWeight {
                     Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.caption2).foregroundStyle(RestTokens.islandSecondary)
                 } else {
@@ -557,15 +556,15 @@ struct RestSmallView: View {
             } else {
                 HStack(spacing: 4) {
                     Text(model.over ? "Rest over" : (model.state.setLabel ?? "Next set"))
-                        .font(.caption2.weight(.semibold)).foregroundStyle(RestTokens.emberDark)
+                        // CDO QA: Ember is the Log set fill; Ready's "Set 3 of 4" is primary.
+                        .font(.caption2.weight(.semibold)).foregroundStyle(model.over ? RestTokens.emberDark : RestTokens.islandPrimary)
                         .monospacedDigit().lineLimit(1)
                     if model.over, let set = model.state.setLabel {
                         Text("· \(set)").font(.caption2).foregroundStyle(RestTokens.islandSecondary)
                             .monospacedDigit().lineLimit(1)
                     }
                 }
-                ExerciseName(name: model.state.exercise)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                SmallTileName(name: model.state.exercise)
                 HStack(spacing: 6) {
                     Text(model.state.needsWeight ? LoadText.addLoad(unit: model.state.unit, inLift: true) : model.state.load)
                         .font(.footnote.weight(.semibold)).fontDesign(.rounded)
@@ -590,5 +589,17 @@ struct RestSmallView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
+    }
+}
+
+/// The Smart Stack tile's name: up to two lines (CDO QA), then a word-boundary cut.
+struct SmallTileName: View {
+    let name: String
+    var body: some View {
+        Text(name)
+            .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(name)
     }
 }
