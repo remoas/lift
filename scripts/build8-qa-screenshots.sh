@@ -18,15 +18,25 @@ shoot() { # frame appearance [size]
   xcrun simctl ui "$UDID" content_size "${3:-large}"
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl launch "$UDID" "$BUNDLE" -LiftFixture "$1" >/dev/null
-  sleep 2.5
-  xcrun simctl io "$UDID" screenshot "$OUT/$1-$2${3:+-ax3}.png" >/dev/null
+  sleep 3
+  local f="$OUT/$1-$2${3:+-ax3}.png" other="$OUT/$1-light${3:+-ax3}.png"
+  xcrun simctl io "$UDID" screenshot "$f" >/dev/null
+  # CDO N1: a dark shot identical to its light one means the appearance hadn't
+  # applied yet; relaunch and shoot again.
+  if [ "$2" = dark ] && [ -f "$other" ] && cmp -s "$f" "$other"; then
+    echo "reshoot $1 dark (matched light)" >> "$LOG"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true; sleep 2
+    xcrun simctl launch "$UDID" "$BUNDLE" -LiftFixture "$1" >/dev/null; sleep 4
+    xcrun simctl io "$UDID" screenshot "$f" >/dev/null
+  fi
 }
 for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p04-log-plates-large p05-log-plates-long-name \
          p06-exercise-plates p07-history-plates la-lock-ready-plates la-lock-resting-plates la-lock-ready-plates-empty \
          la-lock-ready-plates-large; do
   shoot "$f" light; shoot "$f" dark
 done
-for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p05-log-plates-long-name p06-exercise-plates la-lock-ready-plates; do
+for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p04-log-plates-large p05-log-plates-long-name p06-exercise-plates \
+         p07-history-plates la-lock-ready-plates la-lock-ready-plates-large; do
   shoot "$f" light accessibility-extra-large; shoot "$f" dark accessibility-extra-large
 done
 xcrun simctl ui "$UDID" content_size large

@@ -313,7 +313,13 @@ struct BeatLine: View {
     var font: Font = .subheadline
     var body: some View {
         if let beat = model.beat {
-            Text(beat).font(font).foregroundStyle(color).lineLimit(1).monospacedDigit()
+            // CDO S2 (build 8): cut at a word ("Beat 7 plates…"), never "plat…".
+            ViewThatFits(in: .horizontal) {
+                ForEach(RestActivityText.nameCandidates(beat), id: \.self) { Text($0).lineLimit(1).fixedSize() }
+                Text(RestActivityText.nameCandidates(beat).last ?? beat).lineLimit(1)
+            }
+            .font(font).foregroundStyle(color).monospacedDigit()
+            .accessibilityLabel(beat)
         }
     }
 }
@@ -602,7 +608,8 @@ struct SmallTileName: View {
         // The first candidate that wraps within two lines; tails end at a word ("…").
         ViewThatFits(in: .vertical) {
             ForEach(RestActivityText.nameCandidates(name), id: \.self) {
-                Text($0).fixedSize(horizontal: false, vertical: true)
+                // CDO N3: a non-breaking hyphen keeps "One-Arm" together.
+                Text($0.replacingOccurrences(of: "-", with: "\u{2011}")).fixedSize(horizontal: false, vertical: true)
             }
             Text(RestActivityText.nameCandidates(name).last ?? name).lineLimit(2)
         }

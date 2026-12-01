@@ -8,6 +8,9 @@ final class RestActivityTests: XCTestCase {
                            "Single-Arm Dumbbell Incline…", "Single-Arm Dumbbell…", "Single-Arm…"])
         XCTAssertFalse(c.contains { $0.hasSuffix("Ben…") })
         XCTAssertEqual(RestActivityText.nameCandidates("Squat"), ["Squat"])
+        // CDO build 8 S2: the Beat line cuts at a word, never inside "plates", and no dangling ×.
+        let beat = RestActivityText.nameCandidates("Beat 7 plates × 10")
+        XCTAssertEqual(beat, ["Beat 7 plates × 10", "Beat 7 plates…", "Beat 7…", "Beat…"])
     }
 
     func testLoadFollowsTheExerciseUnit() {

@@ -53,7 +53,7 @@ public enum RestActivityText {
         for k in stride(from: words.count - 1, through: 1, by: -1) {
             var head = words.prefix(k).joined(separator: " ")
             // No dangling punctuation before the ellipsis ("Press (Neutral…" is fine; "Press -…" isn't).
-            while let last = head.last, ",-·(/".contains(last) { head.removeLast() }
+            while let last = head.last, ",-·(/×".contains(last) { head.removeLast() }
             head = head.trimmingCharacters(in: .whitespaces)
             if !head.isEmpty, out.last != head + "…" { out.append(head + "…") }
         }

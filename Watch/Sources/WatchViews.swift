@@ -292,7 +292,9 @@ struct ExercisePage: View {
                 if store.toast != nil { ToastBar() }
                 // The toast takes Log set's place while it's up, on every size: on 45/49 mm
                 // a toast stacked above Log set left no room for the value (QA 3).
-                if store.toast == nil { logButton }
+                // CDO build 8 N4: one empty rule with the phone and the Live Activity:
+                // no Log set until there's a load ("Add plates" leads; Crown sets it).
+                if store.toast == nil, !needsLoad { logButton }
             }
         }
     }
@@ -314,10 +316,12 @@ struct ExercisePage: View {
     /// once on 40/41 mm (QA 5); on large it's the ladder's first thing dropped.
     private func showsHint(fit: Int, small: Bool) -> Bool {
         let counting = store.liveCount(for: exercise) != nil
-        if counting { return false }
+        if counting || needsLoad { return false }
         if WatchTheme.isLarge { return fit < 1 || exercise.target == nil }
         return small
     }
+    /// First time with no load yet on a loaded lift: nothing to log until the Crown sets one.
+    private var needsLoad: Bool { exercise.target == nil && weight <= 0 && !exercise.bodyweight }
     private var hasStatus: Bool { !store.phoneReachable || store.healthOff }
     /// The first ladder step whose estimated height fits (see logView).
     private func fitLevel(height: CGFloat, width: CGFloat) -> (Int, Bool) {
@@ -374,7 +378,7 @@ struct ExercisePage: View {
         VStack(alignment: .leading, spacing: WatchTheme.isLarge ? 3 : 1) {
             // 40/41 mm counting: one line so the 56 pt count, its bar and
             // "of 9 · Crown to correct" fit (QA 3, decision 3).
-            let title = Text(exercise.name).watchTitle(lines: (fit >= 3 || (counting && !WatchTheme.isLarge)) ? 1 : 2)
+            let title = WordCutTitle(name: exercise.name, lines: (fit >= 3 || (counting && !WatchTheme.isLarge)) ? 1 : 2)
             if !counting, !showFullLast, fit >= 4, let full = BeatItText.last(exercise.last, date: exercise.lastDate, kind: exercise.loadKind, unit: exercise.unit) {
                 // No room for Last: the name opens it, and VoiceOver reads it with the name.
                 Button { showFullLast = true } label: {
@@ -416,9 +420,13 @@ struct ExercisePage: View {
                     lastText(full)
                 } else {
                     let options = BeatItText.lastOneLine(exercise.last, date: exercise.lastDate, kind: exercise.loadKind, unit: exercise.unit)
+                    // CDO build 8 S3: past the whole-entry cuts, cut at a word
+                    // ("Last · Fri · 20 plates…"), never "20 plate…".
+                    let words = RestActivityText.nameCandidates(options.last ?? full).dropFirst()
                     ViewThatFits(in: .horizontal) {
                         ForEach(options, id: \.self) { lastText($0).lineLimit(1) }
-                        lastText(options.last ?? full).lineLimit(1)
+                        ForEach(Array(words), id: \.self) { lastText($0).lineLimit(1) }
+                        lastText(words.last ?? options.last ?? full).lineLimit(1)
                     }
                 }
             }
@@ -498,6 +506,12 @@ struct ExercisePage: View {
                     .digitalCrownRotation($weight, from: watchBarFloor, through: 1500, by: exercise.step, sensitivity: .low,
                                           isContinuous: false, isHapticFeedbackEnabled: true)
                     .onTapGesture { take(.weight) }
+                if exercise.unit.isPlates {
+                    // CDO build 8 S1: the hero says it's plates, not lb.
+                    Text(weight == 1 ? " plate" : " plates")
+                        .font(.system(size: WatchTheme.isLarge ? 15 : 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(WatchTheme.textSecondary)
+                }
                 Text("×").padding(.horizontal, 2)
             }
             Text("\(Int(reps))\(exercise.bodyweight && weight <= 0 ? " reps" : "")")
@@ -1015,5 +1029,37 @@ struct ToastBar: View {
             .background(WatchTheme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+/// CDO build 8 S3: the exercise name cut only at a word ("Standing Low-Pulley…",
+/// never "Low-Pull…"), with non-breaking hyphens so "One-Arm" stays together.
+struct WordCutTitle: View {
+    let name: String
+    var lines: Int = 2
+    private var size: CGFloat { WatchTheme.isLarge ? 19 : 17 }
+    private var candidates: [String] {
+        RestActivityText.nameCandidates(name).map { $0.replacingOccurrences(of: "-", with: "\u{2011}") }
+    }
+    private func text(_ s: String, scale: CGFloat = 1) -> some View {
+        Text(s).font(.system(size: size * scale, weight: .semibold)).foregroundStyle(WatchTheme.textPrimary)
+    }
+    var body: some View {
+        Group {
+            if lines == 1 {
+                ViewThatFits(in: .horizontal) {
+                    text(candidates[0]).lineLimit(1).fixedSize()
+                    ForEach(candidates, id: \.self) { text($0, scale: 0.8).lineLimit(1).fixedSize() }
+                    text(candidates.last ?? name, scale: 0.8).lineLimit(1)
+                }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    ForEach(candidates, id: \.self) { text($0).fixedSize(horizontal: false, vertical: true) }
+                    text(candidates.last ?? name).lineLimit(2)
+                }
+                .frame(maxHeight: ceil(size * 1.2) * CGFloat(lines) + 2, alignment: .topLeading)
+            }
+        }
+        .accessibilityLabel(name)
     }
 }

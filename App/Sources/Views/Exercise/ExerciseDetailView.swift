@@ -252,14 +252,21 @@ struct ExerciseDetailView: View {
         } else if showingPlates, let top = heaviest {
             VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text("Heaviest").sectionLabel()
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
-                    Text(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind))
-                        .font(.system(size: min(maxSize * 0.75, 48), weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Theme.Colors.textPrimary)
-                        .minimumScaleFactor(0.7)
-                        .lineLimit(1)
-                    Spacer(minLength: Theme.Spacing.s2)
-                    changeChip
+                // CDO M1 (build 8): at AX sizes the chip must never squeeze the
+                // load out. Side by side when both fit, else value, then chip.
+                let value = Text(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind))
+                    .font(.system(size: min(maxSize * 0.75, 48), weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
+                        value.lineLimit(1).fixedSize()
+                        Spacer(minLength: Theme.Spacing.s2)
+                        changeChip.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                        value.lineLimit(2).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
+                        changeChip
+                    }
                 }
                 if modeWorkoutCount == 1 {
                     Text("You've logged this once. Next time, you'll have a number to beat.")

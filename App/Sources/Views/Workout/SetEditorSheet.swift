@@ -16,7 +16,8 @@ struct SetEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Redesign v2: 72 pt rounded heavy at Large, capped so AX sizes keep the steppers on one line.
     @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 72
-    private var heroSize: CGFloat { min(heroScaled, 104) }
+    /// CDO M2 (build 8): a lower cap at AX sizes so both stepper rows fit higher up.
+    private var heroSize: CGFloat { min(heroScaled, typeSize.isAccessibilitySize ? 76 : 104) }
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var weightText = ""
@@ -55,7 +56,17 @@ struct SetEditorSheet: View {
     var body: some View {
         // QA S12: at accessibility sizes the form scrolls and the steppers stack under the value.
         Group {
-            if ax { ScrollView { form } } else { form }
+            // CDO M2 (build 8): at AX sizes Log set is pinned under the scrolling
+            // form, so the primary never falls off screen.
+            if ax {
+                ScrollView { form.padding(.bottom, Theme.Spacing.s4) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        logButton
+                            .padding(.top, Theme.Spacing.s3)
+                            .background(Theme.Colors.bgRaised)
+                    }
+            } else { form }
         }
         .padding(.horizontal, Theme.Spacing.s5)
         .padding(.top, ax ? Theme.Spacing.s7 : Theme.Spacing.s6)
@@ -286,15 +297,21 @@ struct SetEditorSheet: View {
                 .frame(minHeight: Theme.Size.hit)
             }
 
-            Spacer(minLength: 0)
-            Button(entry.isDone ? "Save set" : "Log set") {
-                focus = nil
-                onLog()
-                dismiss()
+            if !ax {
+                Spacer(minLength: 0)
+                logButton
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(entry.reps <= 0)
         }
+    }
+
+    private var logButton: some View {
+        Button(entry.isDone ? "Save set" : "Log set") {
+            focus = nil
+            onLog()
+            dismiss()
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(entry.reps <= 0)
     }
 
     /// Rest is the exercise's own: changing it here updates the exercise and
