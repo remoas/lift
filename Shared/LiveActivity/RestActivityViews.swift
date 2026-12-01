@@ -313,7 +313,13 @@ struct BeatLine: View {
     var font: Font = .subheadline
     var body: some View {
         if let beat = model.beat {
-            Text(beat).font(font).foregroundStyle(color).lineLimit(1).monospacedDigit()
+            // CDO S2 (build 8): cut at a word ("Beat 7 plates…"), never "plat…".
+            ViewThatFits(in: .horizontal) {
+                ForEach(RestActivityText.nameCandidates(beat), id: \.self) { Text($0).lineLimit(1).fixedSize() }
+                Text(RestActivityText.nameCandidates(beat).last ?? beat).lineLimit(1)
+            }
+            .font(font).foregroundStyle(color).monospacedDigit()
+            .accessibilityLabel(beat)
         }
     }
 }
@@ -340,11 +346,11 @@ struct RestLockScreenView: View {
                     ExerciseName(name: model.state.exercise)
                         .font(.body.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
                     if model.isReady {
-                        Text(model.state.needsWeight ? "Add weight in Lift" : model.state.readyLine)
+                        Text(model.state.needsWeight ? LoadText.addLoad(unit: model.state.unit, inLift: true) : model.state.readyLine)
                             .font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
                             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                     } else if model.state.needsWeight {
-                        Text("Add weight in Lift").font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
+                        Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.subheadline).foregroundStyle(RestTokens.secondary(scheme))
                     } else {
                         if model.isResting {
                             ViewThatFits(in: .horizontal) {
@@ -387,9 +393,10 @@ struct RestLockScreenView: View {
             Text(RestActivityText.restOver(setNumber: model.state.setNumber))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
                 .lineLimit(1)
-        } else if let n = model.state.setNumber {
-            Text("Set \(n)")
+        } else if let set = model.state.setLabel {
+            Text(set)
                 .font(.subheadline.weight(.semibold)).foregroundStyle(RestTokens.primary(scheme))
+                .monospacedDigit()
                 .lineLimit(1)
         }
     }
@@ -416,16 +423,17 @@ struct RestExpandedLeading: View {
             if model.over {
                 Text(RestActivityText.restOver(setNumber: model.state.setNumber))
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary).lineLimit(1)
-            } else if let n = model.state.setNumber {
-                Text("Set \(n)")
+            } else if let set = model.state.setLabel {
+                Text(set)
                     .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+                    .monospacedDigit()
                     .lineLimit(1)
             }
             ExerciseName(name: model.state.exercise)
                 .font(.body.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
             BeatLine(model: model, color: RestTokens.islandSecondary, font: .footnote)
             if model.state.needsWeight {
-                Text("Add weight in Lift").font(.footnote).foregroundStyle(RestTokens.islandSecondary)
+                Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.footnote).foregroundStyle(RestTokens.islandSecondary)
             } else if let last = model.state.lastLine {
                 Text(last).font(.footnote).foregroundStyle(RestTokens.islandSecondary).monospacedDigit().lineLimit(1)
             } else if !model.isReady {
@@ -519,5 +527,94 @@ struct RestMinimal: View {
                 .foregroundStyle(RestTokens.islandPrimary)
                 .monospacedDigit()
         }
+    }
+}
+
+/// Apple Watch Smart Stack (the .small activity family, watchOS 11+), replacing
+/// the compact Island pair the system showed before (a ring, "Lift", 1:11).
+/// Always dark. Resting: the Ember ring and a live m:ss, the name, then the next
+/// set. Ready or rest over: "Set 3 of 4", the name, the load and Log set.
+/// The Log set button runs LogSetIntent on the iPhone, like the Lock Screen one.
+struct RestSmallView: View {
+    let model: RestActivityModel
+    @Environment(\.isLuminanceReduced) private var aod
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if model.isResting {
+                HStack(alignment: .center, spacing: 6) {
+                    MiniRing(model: model, size: 20, line: 2.5, tint: RestTokens.emberDark.opacity(aod ? 0.6 : 1))
+                    RestTime(model: model)
+                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .foregroundStyle(RestTokens.islandPrimary)
+                    Spacer(minLength: 0)
+                }
+                SmallTileName(name: model.state.exercise)
+                if model.state.needsWeight {
+                    Text(LoadText.addLoad(unit: model.state.unit, inLift: true)).font(.caption2).foregroundStyle(RestTokens.islandSecondary)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(model.state.ladder, id: \.self) { Text("Next: \($0)").lineLimit(1).fixedSize() }
+                        Text(model.state.load).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .font(.caption2).foregroundStyle(RestTokens.islandSecondary).monospacedDigit()
+                }
+            } else {
+                HStack(spacing: 4) {
+                    Text(model.over ? "Rest over" : (model.state.setLabel ?? "Next set"))
+                        // CDO QA: Ember is the Log set fill; Ready's "Set 3 of 4" is primary.
+                        .font(.caption2.weight(.semibold)).foregroundStyle(model.over ? RestTokens.emberDark : RestTokens.islandPrimary)
+                        .monospacedDigit().lineLimit(1)
+                    if model.over, let set = model.state.setLabel {
+                        Text("· \(set)").font(.caption2).foregroundStyle(RestTokens.islandSecondary)
+                            .monospacedDigit().lineLimit(1)
+                    }
+                }
+                SmallTileName(name: model.state.exercise)
+                HStack(spacing: 6) {
+                    Text(model.state.needsWeight ? LoadText.addLoad(unit: model.state.unit, inLift: true) : model.state.load)
+                        .font(.footnote.weight(.semibold)).fontDesign(.rounded)
+                        .foregroundStyle(RestTokens.islandPrimary)
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    if !model.state.needsWeight && !aod {
+                        Button(intent: LogSetIntent()) {
+                            // A 32 pt Ember capsule inside a 44 pt target (Ben's 44 pt rule).
+                            Text("Log set").font(.caption.weight(.semibold))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 12).frame(minHeight: 32)
+                                .background(RestTokens.emberDark, in: Capsule())
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Log set, \(model.state.load)")
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 2)
+    }
+}
+
+/// The Smart Stack tile's name: up to two lines (CDO QA), then a word-boundary cut.
+struct SmallTileName: View {
+    let name: String
+    /// Two footnote lines (the Smart Stack keeps the default text size).
+    @ScaledMetric(relativeTo: .footnote) private var twoLines: CGFloat = 37
+
+    var body: some View {
+        // The first candidate that wraps within two lines; tails end at a word ("…").
+        ViewThatFits(in: .vertical) {
+            ForEach(RestActivityText.nameCandidates(name), id: \.self) {
+                // CDO N3: a non-breaking hyphen keeps "One-Arm" together.
+                Text($0.replacingOccurrences(of: "-", with: "\u{2011}")).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(RestActivityText.nameCandidates(name).last ?? name).lineLimit(2)
+        }
+        .frame(maxHeight: twoLines, alignment: .topLeading)
+        .font(.footnote.weight(.semibold)).foregroundStyle(RestTokens.islandPrimary)
+        .accessibilityLabel(name)
     }
 }

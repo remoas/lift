@@ -8,6 +8,9 @@ final class RestActivityTests: XCTestCase {
                            "Single-Arm Dumbbell Incline…", "Single-Arm Dumbbell…", "Single-Arm…"])
         XCTAssertFalse(c.contains { $0.hasSuffix("Ben…") })
         XCTAssertEqual(RestActivityText.nameCandidates("Squat"), ["Squat"])
+        // CDO build 8 S2: the Beat line cuts at a word, never inside "plates", and no dangling ×.
+        let beat = RestActivityText.nameCandidates("Beat 7 plates × 10")
+        XCTAssertEqual(beat, ["Beat 7 plates × 10", "Beat 7 plates…", "Beat 7…", "Beat…"])
     }
 
     func testLoadFollowsTheExerciseUnit() {
@@ -55,5 +58,24 @@ final class RestActivityTests: XCTestCase {
         let end = Date(timeIntervalSince1970: 1000)
         XCTAssertEqual(RestActivityPolicy.staleDate(end: end).timeIntervalSince(end), 120)
         XCTAssertEqual(RestActivityPolicy.dismissAt(end: end).timeIntervalSince(end), 300)
+    }
+
+    // Watch Live Activity v2: "Set X of Y" on every surface.
+    func testSetOf() {
+        XCTAssertEqual(RestActivityText.setOf(setNumber: 3, setCount: 4), "Set 3 of 4")
+        XCTAssertEqual(RestActivityText.setOf(setNumber: 3, setCount: nil), "Set 3")
+        XCTAssertEqual(RestActivityText.setOf(setNumber: 5, setCount: 4), "Set 5", "an extra set never reads 5 of 4")
+        XCTAssertEqual(RestActivityText.setOf(setNumber: 1, setCount: 1), "Set 1")
+        XCTAssertNil(RestActivityText.setOf(setNumber: nil, setCount: 4))
+    }
+
+    func testLadderWithSetCount() {
+        XCTAssertEqual(RestActivityText.ladder(setNumber: 3, setCount: 4, weight: 185, unit: .lb, reps: 9, kind: .loaded),
+                       ["Set 3 of 4 · 185 lb × 9", "Set 3 · 185 lb × 9", "185 lb × 9", "185×9"])
+        XCTAssertEqual(RestActivityText.ladder(setNumber: 2, setCount: 3, weight: 80, unit: .kg, reps: 8, kind: .loaded).first,
+                       "Set 2 of 3 · 80 kg × 8")
+        // No count: unchanged from v1.
+        XCTAssertEqual(RestActivityText.ladder(setNumber: 3, setCount: nil, weight: 185, unit: .lb, reps: 9, kind: .loaded),
+                       RestActivityText.ladder(setNumber: 3, weight: 185, unit: .lb, reps: 9, kind: .loaded))
     }
 }

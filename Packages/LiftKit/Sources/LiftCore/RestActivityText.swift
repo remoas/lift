@@ -16,10 +16,12 @@ public enum RestActivityText {
     /// §8 ladder, widest first: "Set 3 · 185 lb × 9" → "185 lb × 9" → "185×9".
     /// Bodyweight: "Set 3 · Bodyweight × 9" → "Bodyweight × 9" → "9 reps".
     /// Never cut mid-number; the view picks the first that fits.
-    public static func ladder(setNumber: Int?, weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind) -> [String] {
+    /// With a planned count, "Set 3 of 4 · 185 lb × 9" leads the ladder.
+    public static func ladder(setNumber: Int?, setCount: Int? = nil, weight: Double, unit: WeightUnit, reps: Int, kind: LoadKind) -> [String] {
         let full = load(weight: weight, unit: unit, reps: reps, kind: kind, style: .full)
         let tightest = load(weight: weight, unit: unit, reps: reps, kind: kind, style: .tightest)
         var out: [String] = []
+        if let n = setNumber, let of = setOf(setNumber: n, setCount: setCount), of != "Set \(n)" { out.append("\(of) · \(full)") }
         if let n = setNumber { out.append("Set \(n) · \(full)") }
         out.append(full)
         if tightest != full { out.append(tightest) }
@@ -51,7 +53,7 @@ public enum RestActivityText {
         for k in stride(from: words.count - 1, through: 1, by: -1) {
             var head = words.prefix(k).joined(separator: " ")
             // No dangling punctuation before the ellipsis ("Press (Neutral…" is fine; "Press -…" isn't).
-            while let last = head.last, ",-·(/".contains(last) { head.removeLast() }
+            while let last = head.last, ",-·(/×".contains(last) { head.removeLast() }
             head = head.trimmingCharacters(in: .whitespaces)
             if !head.isEmpty, out.last != head + "…" { out.append(head + "…") }
         }
@@ -60,6 +62,14 @@ public enum RestActivityText {
 
     /// One muted line on the Lock Screen and expanded Island: "Last: Bodyweight × 12".
     public static func last(_ load: String) -> String { "Last: \(load)" }
+
+    /// "Set 3 of 4", or "Set 3" when the count is unknown or already passed
+    /// (an extra set beyond the plan never reads "Set 5 of 4").
+    public static func setOf(setNumber: Int?, setCount: Int?) -> String? {
+        guard let n = setNumber else { return nil }
+        if let c = setCount, c >= n, c > 1 { return "Set \(n) of \(c)" }
+        return "Set \(n)"
+    }
 
     /// "Rest over · Set 3".
     public static func restOver(setNumber: Int?) -> String {

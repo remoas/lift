@@ -10,9 +10,9 @@ public struct EstimatedItem: Hashable, Sendable, Identifiable {
     /// 0...1. Below `MealEstimator.askBelow` the item is worth a follow-up.
     public var confidence: Double
 
-    public var kcal: Double { food?.kcal(grams: grams) ?? 0 }
-    public var protein: Double { food?.protein(grams: grams) ?? 0 }
-    public var isEstimated: Bool { food != nil }
+    public var kcal: Double { spoken.resolvedKcal ?? food?.kcal(grams: grams) ?? 0 }
+    public var protein: Double { spoken.resolvedProtein ?? food?.protein(grams: grams) ?? 0 }
+    public var isEstimated: Bool { food != nil || spoken.hasNutrition }
 
     /// "Protein shake, 2 scoops": the words as said, first letter capitalized.
     public var displayName: String {

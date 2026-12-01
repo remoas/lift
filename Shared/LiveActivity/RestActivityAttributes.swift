@@ -14,6 +14,8 @@ struct RestActivityAttributes: ActivityAttributes {
         var exercise: String
         /// The set now due (not the one just logged).
         var setNumber: Int?
+        /// Working sets planned for this exercise ("Set 3 of 4"); nil on older payloads.
+        var setCount: Int? = nil
         /// The prefill (or stepper value) for that set, in the exercise's unit.
         var weight: Double
         var unit: WeightUnit
@@ -40,7 +42,7 @@ struct RestActivityAttributes: ActivityAttributes {
         /// SF Symbol for the no-media tile (the muscle region's).
         var symbol: String? = nil
 
-        init(exercise: String, setNumber: Int? = nil, weight: Double, unit: WeightUnit, reps: Int,
+        init(exercise: String, setNumber: Int? = nil, setCount: Int? = nil, weight: Double, unit: WeightUnit, reps: Int,
              bodyweight: Bool = false, kind: LoadKind = .loaded, start: Date, end: Date,
              over: Bool = false, highlight: Bool = false, phase: RestActivityPhase = .resting,
              targetWeight: Double? = nil, targetReps: Int? = nil, needsWeight: Bool = false,
@@ -48,6 +50,7 @@ struct RestActivityAttributes: ActivityAttributes {
              mediaKey: String? = nil, symbol: String? = nil) {
             self.exercise = exercise
             self.setNumber = setNumber
+            self.setCount = setCount
             self.weight = weight
             self.unit = unit
             self.reps = reps
@@ -69,8 +72,10 @@ struct RestActivityAttributes: ActivityAttributes {
 
         var loadKind: LoadKind { kind }
         var ladder: [String] {
-            RestActivityText.ladder(setNumber: setNumber, weight: weight, unit: unit, reps: reps, kind: kind)
+            RestActivityText.ladder(setNumber: setNumber, setCount: setCount, weight: weight, unit: unit, reps: reps, kind: kind)
         }
+        /// "Set 3 of 4" (or "Set 3").
+        var setLabel: String? { RestActivityText.setOf(setNumber: setNumber, setCount: setCount) }
         var load: String { RestActivityText.load(weight: weight, unit: unit, reps: reps, kind: kind) }
         var beat: String? {
             guard let tw = targetWeight, let tr = targetReps else { return nil }

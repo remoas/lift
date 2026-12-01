@@ -85,6 +85,43 @@ final class MealParserTests: XCTestCase {
         XCTAssertTrue(MealParser.parse("").isEmpty)
         XCTAssertTrue(MealParser.parse("um, I had").isEmpty)
     }
+
+    func testRangeMidpoint() {
+        let t = MealParser.parse("7-8oz of tuna")
+        XCTAssertEqual(t.count, 1)
+        XCTAssertEqual(t[0].quantity!, 7.5, accuracy: 0.01)
+        XCTAssertEqual(t[0].unit, .ounce)
+        XCTAssertEqual(t[0].foodWords, "tuna")
+        let spaced = MealParser.parse("7 to 8 oz tuna")
+        XCTAssertEqual(spaced[0].quantity!, 7.5, accuracy: 0.01)
+        XCTAssertEqual(spaced[0].unit, .ounce)
+    }
+
+    func testExplicitNutritionEachAndCals() {
+        let items = MealParser.parse("4 protein bars 12 g of protein each. About 180 calories each")
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].foodWords, "protein bar")
+        XCTAssertEqual(items[0].quantity, 4)
+        XCTAssertEqual(items[0].resolvedProtein, 48)
+        XCTAssertEqual(items[0].resolvedKcal, 720)
+        XCTAssertTrue(MealParser.hasExplicitNutrition("2 keto wraps 60 cals each"))
+        let wraps = MealParser.parse("2 keto wraps 60 cals each")
+        XCTAssertEqual(wraps.count, 1)
+        XCTAssertEqual(wraps[0].foodWords, "keto wrap")
+        XCTAssertEqual(wraps[0].quantity, 2)
+        XCTAssertEqual(wraps[0].resolvedKcal, 120)
+    }
+
+    func testWrapFillingsStayTogether() {
+        let items = MealParser.parse("2 big tuna and sweetcorn and low fat mayo wraps")
+        let words = items.map(\.foodWords)
+        XCTAssertTrue(words.contains("wrap"), words.joined(separator: ", "))
+        XCTAssertTrue(words.contains("tuna"), words.joined(separator: ", "))
+        XCTAssertTrue(words.contains("sweetcorn"), words.joined(separator: ", "))
+        XCTAssertTrue(words.contains("low fat mayo"), words.joined(separator: ", "))
+        let wrap = items.first { $0.foodWords.contains("wrap") }!
+        XCTAssertEqual(wrap.quantity, 2)
+    }
 }
 
 final class FoodMatcherTests: XCTestCase {
@@ -178,6 +215,47 @@ final class EstimatorTests: XCTestCase {
         let r = e.estimate("a large apple")
         XCTAssertEqual(r.items[0].grams, 242)
     }
+
+    func testTypedMealUsesSaidNumbersAndEstimatesTheRest() {
+        let text = "4 protein bars 12 g of protein each. About 180 calories each and 2 big tuna and sweetcorn and low fat mayo wraps. The wraps were keto wraps 60 cals each and probably used about 7-8oz of tuna across the two wraps"
+        let r = e.estimate(text)
+        XCTAssertTrue(r.hasEstimate)
+        XCTAssertNotEqual(EstimateText.mealTotal(kcal: r.kcal, protein: r.protein), EstimateText.noEstimate)
+
+        func item(_ needle: String) -> EstimatedItem {
+            guard let found = r.items.first(where: { $0.spoken.foodWords.contains(needle) || $0.displayName.lowercased().contains(needle) }) else {
+                XCTFail("missing \(needle) in \(r.items.map { $0.spoken.foodWords })")
+                return r.items[0]
+            }
+            return found
+        }
+
+        let bars = item("bar")
+        XCTAssertEqual(bars.kcal, 720, accuracy: 0.01)
+        XCTAssertEqual(bars.protein, 48, accuracy: 0.01)
+
+        let wraps = item("wrap")
+        XCTAssertEqual(wraps.kcal, 120, accuracy: 0.01)
+
+        let tuna = item("tuna")
+        XCTAssertEqual(tuna.grams, 7.5 * 28.3495, accuracy: 0.1)
+        XCTAssertEqual(tuna.kcal, 85 * 7.5 * 28.3495 / 100, accuracy: 1)
+        XCTAssertEqual(tuna.protein, 19 * 7.5 * 28.3495 / 100, accuracy: 1)
+
+        let corn = item("sweetcorn")
+        XCTAssertTrue(corn.isEstimated)
+        XCTAssertGreaterThan(corn.kcal, 0)
+
+        let mayo = item("mayo")
+        XCTAssertTrue(mayo.isEstimated)
+        XCTAssertGreaterThan(mayo.kcal, 0)
+        XCTAssertTrue(mayo.food?.name.lowercased().contains("light") ?? false, mayo.food?.name ?? "nil")
+
+        // Explicit 720 + 120, plus ~181 tuna, plus modest corn and light mayo.
+        XCTAssertEqual(r.kcal, 720 + 120 + (85 * 7.5 * 28.3495 / 100) + corn.kcal + mayo.kcal, accuracy: 1)
+        XCTAssertGreaterThan(r.protein, 48 + 30)
+        XCTAssertLessThan(r.kcal, 1300)
+    }
 }
 
 final class TextAndTotalsTests: XCTestCase {
@@ -186,6 +264,10 @@ final class TextAndTotalsTests: XCTestCase {
         XCTAssertEqual(EstimateText.item(kcal: 154.9, protein: 12.4), "about 150 kcal, 12 g protein")
         XCTAssertEqual(EstimateText.rowProtein(17.6), "about 18 g")
         XCTAssertEqual(EstimateText.kcal(4), 0)
+        XCTAssertEqual(EstimateText.mealTotal(kcal: 0, protein: 0), EstimateText.noEstimate)
+        XCTAssertEqual(EstimateText.item(kcal: 0, protein: 0), EstimateText.noEstimate)
+        XCTAssertEqual(DailyProtein(grams: 0, goal: nil).value(meals: 1, kcal: 0), "no estimate")
+        XCTAssertEqual(DailyProtein(grams: 0, goal: nil).caption(kcal: 0, meals: 1), "Couldn’t estimate. Open a meal to add numbers.")
     }
 
     func testDailyTotalsOnlyCountToday() {

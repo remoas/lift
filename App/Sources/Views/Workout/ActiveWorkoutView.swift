@@ -115,7 +115,7 @@ struct ActiveWorkoutView: View {
             if let lastDone { session.startRest(after: lastDone) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { RestDock.shared.open() }
         case "05-set-editor": editing = session.currentSet
-        case "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "05d-set-editor-heavy": editing = session.currentSet
+        case "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "05d-set-editor-heavy", "p03-set-editor-plates", "p03b-set-editor-weight": editing = session.currentSet
         case "06-pr-banner": if let lastDone { session.refreshBests(); session.debugShowBanner(for: lastDone) }
         case "19-reorder": showEditToday = true
         default: break

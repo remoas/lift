@@ -28,7 +28,9 @@ enum WatchFixtures {
                         "w15-target-hit-quiet", "w16-health-off", "w17-rest-off", "w18-finish-sets-left",
                         "w19-crown-focus", "w20-after-miss",
                         // Redesign v2 AC 159: the new-best moment on Always-On, and a custom (no media) lift.
-                        "w21-new-best-aod", "w22-custom-exercise"]
+                        "w21-new-best-aod", "w22-custom-exercise",
+                        // Build 8: a cable stack logged as plates (Crown steps by one pin).
+                        "w23-plates", "w24-plates-crown", "w25-plates-first-time", "w26-plates-long-large"]
 
     #if DEBUG
     static let requested: Frame? = {
@@ -63,7 +65,26 @@ enum WatchFixtures {
             w.exercises[0] = bench
             w.rest = RestState(seconds: 150, from: now.addingTimeInterval(-48), setID: hit.id, exercise: bench.name, next: "185 × 9", origin: .watch)
         }
+        func stack(_ libID: String, _ fallback: String, last: [SetTarget]) -> LiveExercise {
+            let e = lib(libID)
+            return LiveExercise(id: e?.rowID ?? UUID(), libraryID: e?.id, name: e.map { WatchText.displayName($0.name, variant: $0.variant) } ?? fallback,
+                                unit: .plates, step: 1, repGoal: 10, restSeconds: 90, last: last, lastDate: last.isEmpty ? nil : monday, equipment: .cable)
+        }
+        let cableRow = stack("seated-cable-row", "Seated Cable Row", last: [SetTarget(weight: 7, reps: 10), SetTarget(weight: 7, reps: 9), SetTarget(weight: 7, reps: 8)])
         switch name {
+        case "w23-plates":
+            live.exercises.insert(cableRow, at: 0)
+            return Frame(live: live)
+        case "w24-plates-crown":
+            live.exercises.insert(cableRow, at: 0)
+            return Frame(live: live, focusWeight: true)
+        case "w25-plates-first-time":
+            live.exercises.insert(stack("seated-cable-row", "Seated Cable Row", last: []), at: 0)
+            return Frame(live: live)
+        case "w26-plates-long-large":
+            live.exercises.insert(stack("standing-low-pulley-one-arm-triceps-extension", "Standing Low-Pulley One-Arm Triceps Extension",
+                                        last: [SetTarget(weight: 20, reps: 12), SetTarget(weight: 20, reps: 11)]), at: 0)
+            return Frame(live: live)
         case "w01-empty":
             return Frame(live: LiveWorkout(exercises: [], recents: live.recents))
         case "w03-counting":

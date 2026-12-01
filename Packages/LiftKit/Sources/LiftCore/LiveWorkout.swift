@@ -43,9 +43,13 @@ public struct LiveExercise: Codable, Hashable, Sendable, Identifiable {
     /// enough for PRDetector to spot a new best on the watch.
     public var records: [SetSnapshot] = []
     public var equipment: Equipment = .other
+    /// Chosen bar in `barUnit`, if the user picked one; nil uses the standard (or settings) bar.
+    public var barWeight: Double? = nil
+    public var barUnit: WeightUnit? = nil
 
-    public init(id: UUID, libraryID: String? = nil, name: String, unit: WeightUnit, step: Double? = nil, bodyweight: Bool = false, repGoal: Int = Target.defaultRepGoal, restSeconds: Int = 120, last: [SetTarget] = [], lastDate: Date? = nil, sets: [LiveSet] = [], equipment: Equipment = .other, records: [SetSnapshot] = []) {
+    public init(id: UUID, libraryID: String? = nil, name: String, unit: WeightUnit, step: Double? = nil, bodyweight: Bool = false, repGoal: Int = Target.defaultRepGoal, restSeconds: Int = 120, last: [SetTarget] = [], lastDate: Date? = nil, sets: [LiveSet] = [], equipment: Equipment = .other, records: [SetSnapshot] = [], barWeight: Double? = nil, barUnit: WeightUnit? = nil) {
         self.equipment = equipment; self.records = records
+        self.barWeight = barWeight; self.barUnit = barUnit
         self.id = id; self.libraryID = libraryID; self.name = name; self.unit = unit
         self.step = step ?? unit.defaultStep; self.bodyweight = bodyweight; self.repGoal = repGoal
         self.restSeconds = restSeconds; self.last = last; self.lastDate = lastDate; self.sets = sets
@@ -91,7 +95,8 @@ public struct LiveExercise: Codable, Hashable, Sendable, Identifiable {
 
     public var prefill: SetTarget {
         let logged = doneSets.filter { $0.kind != .warmup }.map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
-        return Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: repGoal)
+        return Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: repGoal,
+                            startingWeight: BarWeight.startingWeight(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit))
     }
 
     /// Records a candidate set would beat (empty the first session, like the phone).
@@ -309,15 +314,20 @@ public enum LiveReducer {
 /// with weight and reps), so the phone sends only these to the watch.
 public enum RecordFront {
     public static func front(_ sets: [SetSnapshot]) -> [SetSnapshot] {
-        let s = sets.filter { $0.kind.countsForRecords && $0.reps > 0 }
-            .sorted { ($0.weightKg, $0.reps) > ($1.weightKg, $1.reps) }
-        var out: [SetSnapshot] = []
-        var bestReps = 0
-        for x in s where x.reps > bestReps {
-            out.append(x)
-            bestReps = x.reps
+        func pareto(_ group: [SetSnapshot], heavier: (SetSnapshot, SetSnapshot) -> Bool) -> [SetSnapshot] {
+            let s = group.sorted(by: heavier)
+            var out: [SetSnapshot] = []
+            var bestReps = 0
+            for x in s where x.reps > bestReps {
+                out.append(x)
+                bestReps = x.reps
+            }
+            return out
         }
-        return out
+        let all = sets.filter { $0.kind.countsForRecords && $0.reps > 0 }
+        let mass = pareto(all.filter(\.unit.isMass)) { ($0.weightKg, $0.reps) > ($1.weightKg, $1.reps) }
+        let pins = pareto(all.filter(\.unit.isPlates)) { ($0.weight, $0.reps) > ($1.weight, $1.reps) }
+        return mass + pins
     }
 }
 
@@ -327,10 +337,12 @@ public enum RecordFront {
 /// every later set prefills with the set just logged this session. The Beat
 /// it line keeps showing the target until a set beats it.
 public enum Prefill {
-    public static func next(loggedThisSession: [SetTarget], target: SetTarget?, lastSets: [SetTarget], repGoal: Int) -> SetTarget {
+    public static func next(loggedThisSession: [SetTarget], target: SetTarget?, lastSets: [SetTarget], repGoal: Int, startingWeight: Double = 0) -> SetTarget {
         // The shared rule (Target.prefill, also behind LiftStore.prefill on the phone).
-        Target.prefill(justLogged: loggedThisSession.last, target: target, lastTime: lastSets.first)
-            ?? SetTarget(weight: 0, reps: repGoal)
+        // First time on a bar starts at the bar, never below it; anything else stays 0 until typed.
+        let seed = Target.prefill(justLogged: loggedThisSession.last, target: target, lastTime: lastSets.first)
+            ?? SetTarget(weight: startingWeight, reps: repGoal)
+        return SetTarget(weight: max(seed.weight, startingWeight), reps: seed.reps)
     }
 }
 
@@ -381,7 +393,7 @@ public enum BeatItText {
         let shared = compact && sets.count > 1 && Set(sets.map(\.weight)).count == 1
         return sets.enumerated().map { i, s in
             if shared && i > 0 { return "\(s.reps)" }
-            if kind != .loaded {
+            if unit.isPlates || kind != .loaded {
                 return LoadText.pair(weight: s.weight, unit: unit, reps: s.reps, kind: kind, style: .full)
             }
             return "\(UnitMath.format(s.weight))×\(s.reps)"

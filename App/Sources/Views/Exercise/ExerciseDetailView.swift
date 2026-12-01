@@ -63,14 +63,32 @@ struct ExerciseDetailView: View {
     }
 
     private var unit: WeightUnit { exercise.unit(global: settings.unit) }
+    private var showingPlates: Bool { exercise.logAsPlates }
     private var logged: [LoggedSet] { LiftStore.history(for: exercise).compactMap(\.logged) }
-    private var sessions: [(workoutID: UUID, date: Date, e1RMKg: Double, set: SetSnapshot)] {
-        let all = History.e1RMSeries(for: exercise.id, in: logged)
+    private var modeLogged: [LoggedSet] { logged.filter { $0.snapshot.unit.isPlates == showingPlates } }
+    private struct ChartPoint {
+        var workoutID: UUID
+        var date: Date
+        var y: Double
+        var set: SetSnapshot
+    }
+    private var sessions: [ChartPoint] {
+        let all: [ChartPoint]
+        if showingPlates {
+            all = History.platesSeries(for: exercise.id, in: logged).map {
+                ChartPoint(workoutID: $0.workoutID, date: $0.date, y: $0.plates, set: $0.set)
+            }
+        } else {
+            all = History.e1RMSeries(for: exercise.id, in: logged).map {
+                ChartPoint(workoutID: $0.workoutID, date: $0.date, y: value($0.e1RMKg), set: $0.set)
+            }
+        }
         guard let days = range.days else { return all }
         let cutoff = Date().addingTimeInterval(-days * 86_400)
         return all.filter { $0.date >= cutoff }
     }
     private var workoutCount: Int { Set(logged.map(\.snapshot.workoutID)).count }
+    private var modeWorkoutCount: Int { Set(modeLogged.map(\.snapshot.workoutID)).count }
     private var today: Workout? { openWorkouts.first }
     private var inToday: Bool { today?.allSets.contains { $0.exercise === exercise } ?? false }
     private var chartFill: Color { Theme.Colors.accent.opacity(scheme == .dark ? 0.16 : 0.12) }
@@ -95,7 +113,7 @@ struct ExerciseDetailView: View {
                 }
                 VStack(alignment: .leading, spacing: Theme.Spacing.s6) {
                     summary
-                    if workoutCount > 0, exercise.loadKind == .loaded {
+                    if modeWorkoutCount > 0, exercise.loadKind == .loaded {
                         // Bodyweight / assisted lifts have no meaningful 0 lb e1RM (AC 119).
                         VStack(spacing: Theme.Spacing.s3) {
                             chart
@@ -106,7 +124,7 @@ struct ExerciseDetailView: View {
                         Button("Add to today", action: addToToday).buttonStyle(PrimaryButtonStyle())
                     }
                     card("Bests") {
-                        if workoutCount < 2 {
+                        if modeWorkoutCount < 2 {
                             Text("Bests appear after your second session, so day one never counts as a fake record.")
                                 .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -205,7 +223,7 @@ struct ExerciseDetailView: View {
         if let session = RestDock.shared.session, session.workout === w {
             session.addExercise(exercise)
         } else {
-            LiftStore.addExercise(exercise, to: w, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context)
+            LiftStore.addExercise(exercise, to: w, globalUnit: settings.unit, restDefault: settings.workingRestSeconds, context: context, settingsBar: settings.plates(for: exercise.unit(global: settings.unit)).bar)
         }
         Haptics.step()
         let ex = exercise
@@ -220,20 +238,47 @@ struct ExerciseDetailView: View {
     /// assisted lifts (AC 116); "Not logged yet" with the reason.
     @ViewBuilder private var summary: some View {
         let kind = exercise.loadKind
-        if workoutCount == 0 {
+        if modeWorkoutCount == 0 {
             VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text("Not logged yet").font(.title3.weight(.semibold)).foregroundStyle(Theme.Colors.textPrimary)
-                Text(kind == .loaded
+                Text(showingPlates
+                     ? "Log a set and your plate counts start here."
+                     : kind == .loaded
                      ? "Log a set and your estimated max starts here, worked out from the weight and reps."
                      : "Log a set and your best sets start here.")
                     .font(.body).foregroundStyle(Theme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        } else if kind == .loaded, let latest = (sessions.last ?? History.e1RMSeries(for: exercise.id, in: logged).last) {
+        } else if showingPlates, let top = heaviest {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                Text("Heaviest").sectionLabel()
+                // CDO M1 (build 8): at AX sizes the chip must never squeeze the
+                // load out. Side by side when both fit, else value, then chip.
+                let value = Text(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind))
+                    .font(.system(size: min(maxSize * 0.75, 48), weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
+                        value.lineLimit(1).fixedSize()
+                        Spacer(minLength: Theme.Spacing.s2)
+                        changeChip.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                        value.lineLimit(2).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
+                        changeChip
+                    }
+                }
+                if modeWorkoutCount == 1 {
+                    Text("You've logged this once. Next time, you'll have a number to beat.")
+                        .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else if kind == .loaded, let latest = sessions.last {
             VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
                 Text("Estimated max").sectionLabel()
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s2) {
-                    Text(UnitMath.format(value(latest.e1RMKg).rounded()))
+                    Text(UnitMath.format(latest.y.rounded()))
                         .font(Theme.Fonts.numeralHero(min(maxSize, 64)))
                         .foregroundStyle(Theme.Colors.textPrimary)
                     Text(unit.symbol).font(.title3.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
@@ -241,7 +286,7 @@ struct ExerciseDetailView: View {
                     changeChip
                 }
                 .accessibilityElement(children: .combine)
-                if workoutCount == 1 {
+                if modeWorkoutCount == 1 {
                     Text("You've logged this once. Next time, you'll have a number to beat.")
                         .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -255,14 +300,17 @@ struct ExerciseDetailView: View {
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                Text("Logged \(workoutCount) time\(workoutCount == 1 ? "" : "s").")
+                Text("Logged \(modeWorkoutCount) time\(modeWorkoutCount == 1 ? "" : "s").")
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
         }
     }
 
     private var heaviest: SetSnapshot? {
-        let working = logged.filter { $0.snapshot.kind.countsForRecords }.map(\.snapshot)
+        let working = modeLogged.filter { $0.snapshot.kind.countsForRecords }.map(\.snapshot)
+        if showingPlates {
+            return working.max(by: { $0.weight < $1.weight })
+        }
         return exercise.loadKind == .assisted
             ? working.min(by: { $0.weightKg < $1.weightKg })
             : working.max(by: { $0.weightKg < $1.weightKg })
@@ -286,16 +334,25 @@ struct ExerciseDetailView: View {
     }
 
     private var change: (text: String, up: Bool)? {
-        let all = History.e1RMSeries(for: exercise.id, in: logged)
-        let recent = all.suffix(3).map(\.e1RMKg)
-        if all.count >= 3, ((recent.max() ?? 0) - (recent.min() ?? 0)) < 0.5 {
-            return ("Holding for 3 sessions", false)
+        if showingPlates {
+            let all = History.platesSeries(for: exercise.id, in: logged)
+            let recent = all.suffix(3).map(\.plates)
+            if all.count >= 3, ((recent.max() ?? 0) - (recent.min() ?? 0)) < 0.5 {
+                return ("Holding for 3 sessions", false)
+            }
+        } else {
+            let all = History.e1RMSeries(for: exercise.id, in: logged)
+            let recent = all.suffix(3).map(\.e1RMKg)
+            if all.count >= 3, ((recent.max() ?? 0) - (recent.min() ?? 0)) < 0.5 {
+                return ("Holding for 3 sessions", false)
+            }
         }
         guard let latest = sessions.last, let first = sessions.first, first.workoutID != latest.workoutID else { return nil }
-        let delta = Int(UnitMath.convert(latest.e1RMKg - first.e1RMKg, from: .kg, to: unit).rounded())
+        let delta = Int((latest.y - first.y).rounded())
         let since = first.date.formatted(.dateTime.month(.abbreviated))
-        if delta > 0 { return ("\(delta) \(unit.symbol) since \(since)", true) }
-        if delta < 0 { return ("\u{2212}\(abs(delta)) \(unit.symbol) since \(since)", false) }
+        let unitWord = showingPlates ? WeightUnit.plates.symbol(for: Double(abs(delta))) : unit.symbol
+        if delta > 0 { return ("\(delta) \(unitWord) since \(since)", true) }
+        if delta < 0 { return ("\u{2212}\(abs(delta)) \(unitWord) since \(since)", false) }
         return ("Level since \(since)", false)
     }
 
@@ -304,40 +361,40 @@ struct ExerciseDetailView: View {
     private var chart: some View {
         let points = sessions
         let selectedPoint = selected.flatMap { d in points.min { abs($0.date.timeIntervalSince(d)) < abs($1.date.timeIntervalSince(d)) } }
-        let domain = yDomain(points.map { value($0.e1RMKg) })
+        let domain = yDomain(points.map(\.y))
         return Chart {
             // AC 152: Ember line over a flat chartFill, with points; the latest gets a halo.
             ForEach(points, id: \.workoutID) { p in
-                AreaMark(x: .value("Date", p.date), yStart: .value("Base", domain.lowerBound), yEnd: .value("e1RM", value(p.e1RMKg)))
+                AreaMark(x: .value("Date", p.date), yStart: .value("Base", domain.lowerBound), yEnd: .value("Load", p.y))
                     .foregroundStyle(chartFill)
                     .interpolationMethod(.monotone)
             }
             ForEach(points, id: \.workoutID) { p in
-                LineMark(x: .value("Date", p.date), y: .value("e1RM", value(p.e1RMKg)))
+                LineMark(x: .value("Date", p.date), y: .value("Load", p.y))
                     .foregroundStyle(Theme.Colors.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Date", p.date), y: .value("e1RM", value(p.e1RMKg)))
+                PointMark(x: .value("Date", p.date), y: .value("Load", p.y))
                     .foregroundStyle(Theme.Colors.accent).symbolSize(24)
             }
             if let last = points.last {
-                PointMark(x: .value("Date", last.date), y: .value("e1RM", value(last.e1RMKg)))
+                PointMark(x: .value("Date", last.date), y: .value("Load", last.y))
                     .foregroundStyle(Theme.Colors.accent.opacity(0.18)).symbolSize(320)
-                PointMark(x: .value("Date", last.date), y: .value("e1RM", value(last.e1RMKg)))
+                PointMark(x: .value("Date", last.date), y: .value("Load", last.y))
                     .foregroundStyle(Theme.Colors.accent).symbolSize(70)
             }
             if let first = points.first, points.count > 1 {
-                PointMark(x: .value("Date", first.date), y: .value("e1RM", value(first.e1RMKg)))
+                PointMark(x: .value("Date", first.date), y: .value("Load", first.y))
                     .opacity(0)
                     .annotation(position: .top, alignment: .leading) {
-                        Text(UnitMath.format(value(first.e1RMKg).rounded())).font(Theme.Fonts.caption).foregroundStyle(Theme.Colors.textTertiary)
+                        Text(UnitMath.format(first.y.rounded())).font(Theme.Fonts.caption).foregroundStyle(Theme.Colors.textTertiary)
                     }
             }
             if let s = selectedPoint {
                 RuleMark(x: .value("Date", s.date))
                     .foregroundStyle(Theme.Colors.separator)
                     .annotation(position: .top, overflowResolution: .init(x: .fit, y: .disabled)) {
-                        Text("\(s.date.formatted(.dateTime.day().month(.abbreviated))) · \(weight(s.e1RMKg)) from \(WeightText.pair(s.set, in: unit, step: unit.defaultStep / 2, kind: exercise.loadKind))")
+                        Text("\(s.date.formatted(.dateTime.day().month(.abbreviated))) · \(chartAnnotation(s))")
                             .font(Theme.Fonts.caption)
                             .foregroundStyle(Theme.Colors.textPrimary)
                             .padding(Theme.Spacing.s1)
@@ -368,7 +425,7 @@ struct ExerciseDetailView: View {
         .mask(alignment: .leading) {
             GeometryReader { g in Rectangle().frame(width: g.size.width * reveal) }
         }
-        .accessibilityLabel("Estimated max over time")
+        .accessibilityLabel(showingPlates ? "Plates over time" : "Estimated max over time")
     }
 
     private func yDomain(_ values: [Double]) -> ClosedRange<Double> {
@@ -379,29 +436,43 @@ struct ExerciseDetailView: View {
 
     private func value(_ kg: Double) -> Double { UnitMath.convert(kg, from: .kg, to: unit) }
     private func weight(_ kg: Double) -> String { "\(UnitMath.format(value(kg).rounded())) \(unit.symbol)" }
+    private func chartAnnotation(_ s: ChartPoint) -> String {
+        if showingPlates {
+            return LoadText.pair(s.set)
+        }
+        return "\(weight(s.set.e1RMKg ?? 0)) from \(WeightText.pair(s.set, in: unit, step: unit.defaultStep / 2, kind: exercise.loadKind))"
+    }
 
     // MARK: Bests
 
     @ViewBuilder private var bests: some View {
         let kind = exercise.loadKind
-        let working = logged.filter { $0.snapshot.kind.countsForRecords }.map(\.snapshot)
-        let heaviest = kind == .assisted
+        let working = modeLogged.filter { $0.snapshot.kind.countsForRecords }.map(\.snapshot)
+        let heaviest = showingPlates
+            ? working.max(by: { $0.weight < $1.weight })
+            : kind == .assisted
             ? working.min(by: { $0.weightKg < $1.weightKg })
             : working.max(by: { $0.weightKg < $1.weightKg })
         if let heaviest {
             bestRow("Heaviest", LoadText.pair(weight: heaviest.weight, unit: heaviest.unit, reps: heaviest.reps, kind: kind), heaviest.date)
         }
-        if kind == .loaded, let e = working.filter({ $0.e1RMKg != nil }).max(by: { $0.e1RMKg! < $1.e1RMKg! }) {
+        if !showingPlates, kind == .loaded, let e = working.filter({ $0.e1RMKg != nil }).max(by: { $0.e1RMKg! < $1.e1RMKg! }) {
             bestRow("Estimated max", weight(e.e1RMKg!), e.date)
         }
         if let top = heaviest {
-            let atTop = working.filter { abs($0.weightKg - top.weightKg) <= PRDetector.toleranceKg }
+            let atTop = showingPlates
+                ? working.filter { abs($0.weight - top.weight) < 0.5 }
+                : working.filter { abs($0.weightKg - top.weightKg) <= PRDetector.toleranceKg }
             if let most = atTop.max(by: { $0.reps < $1.reps }) {
-                let label = kind == .loaded ? "Most reps at \(UnitMath.format(top.weight))" : "Most reps at \(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind).replacingOccurrences(of: " × \(top.reps)", with: ""))"
+                let label = showingPlates
+                    ? "Most reps at \(LoadText.plates(top.weight))"
+                    : kind == .loaded ? "Most reps at \(UnitMath.format(top.weight))" : "Most reps at \(LoadText.pair(weight: top.weight, unit: top.unit, reps: top.reps, kind: kind).replacingOccurrences(of: " × \(top.reps)", with: ""))"
                 bestRow(label, "\(most.reps)", most.date)
             }
         }
-        if kind == .loaded, let v = working.max(by: { $0.volumeKg < $1.volumeKg }) {
+        if showingPlates, let v = working.max(by: { $0.plateVolume < $1.plateVolume }) {
+            bestRow("Biggest set", "\(Int(v.plateVolume.rounded()).formatted()) plates", v.date)
+        } else if !showingPlates, kind == .loaded, let v = working.max(by: { $0.volumeKg < $1.volumeKg }) {
             bestRow("Biggest set", "\(Int(value(v.volumeKg).rounded()).formatted()) \(unit.symbol)", v.date)
         }
     }
@@ -442,15 +513,35 @@ struct ExerciseDetailView: View {
             Text("Rest \(RestCountdown.format(TimeInterval(exercise.restSec ?? settings.workingRestSeconds)))").monospacedDigit()
         }
         .frame(minHeight: Theme.Size.hit)
-        Stepper(value: Binding(get: { exercise.step(for: unit) }, set: { exercise.plateStep = $0 }), in: 0.5...20, step: unit == .kg ? 1.25 : 2.5) {
-            Text("Plate step \(UnitMath.format(exercise.step(for: unit))) \(unit.symbol)").monospacedDigit()
+        if exercise.equipment.allowsStackPlates {
+            Picker("Load", selection: Binding(get: { exercise.logAsPlates }, set: {
+                LiftStore.setLogAsPlates(exercise, $0, in: today, globalUnit: settings.unit, settingsBar: settings.plates(for: settings.unit).bar)
+            })) {
+                Text("Weight").tag(false)
+                Text("Plates").tag(true)
+            }
+            .frame(minHeight: Theme.Size.hit)
         }
-        .frame(minHeight: Theme.Size.hit)
-        Picker("Unit", selection: Binding(get: { exercise.unitOverride }, set: { exercise.unitOverride = $0; exercise.plateStep = nil })) {
-            Text("Use default (\(settings.unit.symbol))").tag(WeightUnit?.none)
-            ForEach(WeightUnit.allCases) { Text($0.symbol).tag(WeightUnit?.some($0)) }
+        if !exercise.logAsPlates {
+            Stepper(value: Binding(get: { exercise.step(for: unit) }, set: { exercise.plateStep = $0 }), in: 0.5...20, step: unit == .kg ? 1.25 : 2.5) {
+                Text("Plate step \(UnitMath.format(exercise.step(for: unit))) \(unit.symbol)").monospacedDigit()
+            }
+            .frame(minHeight: Theme.Size.hit)
+            if exercise.equipment.usesPlates {
+                let bar = exercise.resolvedBar(for: unit, settingsBar: settings.plates(for: unit).bar)
+                Picker("Bar", selection: Binding(get: { bar }, set: { exercise.barWeight = $0; exercise.barUnit = unit })) {
+                    ForEach(BarWeight.options(for: exercise.equipment, unit: unit, including: bar), id: \.self) { w in
+                        Text("\(UnitMath.format(w)) \(unit.symbol)").monospacedDigit().tag(w)
+                    }
+                }
+                .frame(minHeight: Theme.Size.hit)
+            }
+            Picker("Unit", selection: Binding(get: { exercise.unitOverride }, set: { exercise.unitOverride = $0; exercise.plateStep = nil })) {
+                Text("Use default (\(settings.unit.symbol))").tag(WeightUnit?.none)
+                ForEach(WeightUnit.massUnits) { Text($0.symbol).tag(WeightUnit?.some($0)) }
+            }
         }
-        .id("exercise-detail-settings-end")
+        Color.clear.frame(height: 0).id("exercise-detail-settings-end")
     }
 }
 

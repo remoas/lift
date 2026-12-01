@@ -16,7 +16,9 @@ struct SetEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Redesign v2: 72 pt rounded heavy at Large, capped so AX sizes keep the steppers on one line.
     @ScaledMetric(relativeTo: .largeTitle) private var heroScaled: CGFloat = 72
-    private var heroSize: CGFloat { min(heroScaled, 104) }
+    /// CDO M2 (build 8): cap the hero at AX so both stepper rows (load and reps)
+    /// sit on screen above the pinned Log set. The rest row can scroll.
+    private var heroSize: CGFloat { min(heroScaled, typeSize.isAccessibilitySize ? 56 : 104) }
     @FocusState private var focus: Field?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var weightText = ""
@@ -30,8 +32,24 @@ struct SetEditorSheet: View {
     private var loadKind: LoadKind { exercise?.loadKind ?? .loaded }
     private var isBodyweightLike: Bool { loadKind != .loaded }
     private var showWeightField: Bool { !isBodyweightLike || addingWeight || entry.weight > 0 }
-    private var addWeightLabel: String { loadKind == .assisted ? "+ Add assistance" : "+ Add weight" }
-    private var weightFieldLabel: String { loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight" }
+    private var addWeightLabel: String {
+        if entry.unit.isPlates { return "+ Add plates" }
+        return loadKind == .assisted ? "+ Add assistance" : "+ Add weight"
+    }
+    private var weightFieldLabel: String {
+        if entry.unit.isPlates { return "Plates" }
+        return loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight"
+    }
+    private var usesPlates: Bool { exercise?.equipment.usesPlates == true }
+    private var currentBar: Double {
+        exercise?.resolvedBar(for: entry.unit, settingsBar: settings.plates(for: entry.unit).bar)
+            ?? settings.plates(for: entry.unit).bar
+    }
+    private var plateSet: PlateSet { settings.plates(for: entry.unit).withBar(currentBar) }
+    private var barOptions: [Double] {
+        guard let ex = exercise else { return [] }
+        return BarWeight.options(for: ex.equipment, unit: entry.unit, including: currentBar)
+    }
 
 
     private var ax: Bool { typeSize.isAccessibilitySize }
@@ -39,7 +57,17 @@ struct SetEditorSheet: View {
     var body: some View {
         // QA S12: at accessibility sizes the form scrolls and the steppers stack under the value.
         Group {
-            if ax { ScrollView { form } } else { form }
+            // CDO M2 (build 8): at AX sizes Log set is pinned under the scrolling
+            // form, so the primary never falls off screen.
+            if ax {
+                ScrollView { form.padding(.bottom, Theme.Spacing.s4) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        logButton
+                            .padding(.top, Theme.Spacing.s3)
+                            .background(Theme.Colors.bgRaised)
+                    }
+            } else { form }
         }
         .padding(.horizontal, Theme.Spacing.s5)
         .padding(.top, ax ? Theme.Spacing.s7 : Theme.Spacing.s6)
@@ -80,7 +108,7 @@ struct SetEditorSheet: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
+        VStack(alignment: .leading, spacing: ax ? Theme.Spacing.s3 : Theme.Spacing.s4) {
             // Title gets the full width; kg|lb sits on the Weight row (QA quick-log 20).
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.Fonts.title).foregroundStyle(Theme.Colors.textPrimary)
@@ -92,33 +120,14 @@ struct SetEditorSheet: View {
                 }
             }
 
-            let header = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s2)) : AnyLayout(HStackLayout(spacing: Theme.Spacing.s3))
-            header {
-                Text(weightFieldLabel).sectionLabel().fixedSize(horizontal: false, vertical: true)
-                if !ax { Spacer() }
-                Menu {
-                    Picker("Set type", selection: $entry.kindRaw) {
-                        ForEach(SetKind.allCases) { Text($0.label).tag($0.rawValue) }
-                    }
-                } label: {
-                    Text("\(entry.kind.label) set ▾").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: Theme.Size.hit)
-                }
-                Picker("Unit", selection: unitBinding) {
-                    ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 96)
-                .accessibilityLabel("Unit for \(exercise?.name ?? "this exercise")")
-            }
+            loadHeader
 
             if showWeightField {
-                stepperRow(minus: StepperCircle(symbol: "minus", label: loadKind == .assisted ? "Less assistance" : "Less weight") { adjustWeight(-step) },
-                           plus: StepperCircle(symbol: "plus", label: loadKind == .assisted ? "More assistance" : "More weight") { adjustWeight(step) }) {
+                stepperRow(minus: StepperCircle(symbol: "minus", label: platesStepLabel(minus: true)) { adjustWeight(-step) },
+                           plus: StepperCircle(symbol: "plus", label: platesStepLabel(minus: false)) { adjustWeight(step) }) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                         TextField("0", text: $weightText)
-                            .keyboardType(.decimalPad)
+                            .keyboardType(entry.unit.isPlates ? .numberPad : .decimalPad)
                             .focused($focus, equals: .weight)
                             .font(Theme.Fonts.numeralHero(heroSize))
                             .multilineTextAlignment(.center)
@@ -187,22 +196,10 @@ struct SetEditorSheet: View {
                 .accessibilityLabel(addWeightLabel)
             }
 
-            if exercise?.equipment.usesPlates == true, entry.weight > 0 {
-                let plates = settings.plates(for: entry.unit)
-                VStack(spacing: Theme.Spacing.s1) {
-                    let load = PlateCalculator.load(target: entry.weight, using: plates)
-                    // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
-                    if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
-                        PlateDiagram(perSide: load.perSide, unit: entry.unit)
-                    }
-                    Text(WeightText.plateLine(target: entry.weight, plates: plates))
-                        .font(Theme.Fonts.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-            }
+            // Default keeps the bar diagram between load and reps. At AX the
+            // reps −/+ must stay on screen above Log set, so the bar block
+            // (and the rest row) can scroll away below.
+            if usesPlates, !ax { barAndDiagram }
 
             Text("Reps").sectionLabel()
             stepperRow(minus: StepperCircle(symbol: "minus", label: "Fewer reps") { adjustReps(-1) },
@@ -218,6 +215,8 @@ struct SetEditorSheet: View {
                     .accessibilityLabel("Reps, \(entry.reps)")
                     .accessibilityAdjustableAction { dir in adjustReps(dir == .increment ? 1 : -1) }
             }
+
+            if usesPlates, ax { barAndDiagram }
 
             if exercise != nil, entry.kind != .warmup {
                 let restLayout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s1)) : AnyLayout(HStackLayout())
@@ -236,15 +235,120 @@ struct SetEditorSheet: View {
                 .frame(minHeight: Theme.Size.hit)
             }
 
-            Spacer(minLength: 0)
-            Button(entry.isDone ? "Save set" : "Log set") {
-                focus = nil
-                onLog()
-                dismiss()
+            if !ax {
+                Spacer(minLength: 0)
+                logButton
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(entry.reps <= 0)
         }
+    }
+
+    /// At AX: label and unit on one row, the menus on the next, so the two
+    /// stepper clusters fit above the pinned Log set (CDO M2).
+    @ViewBuilder private var loadHeader: some View {
+        if ax {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                HStack(alignment: .center, spacing: Theme.Spacing.s3) {
+                    Text(weightFieldLabel).sectionLabel().fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !entry.unit.isPlates { unitPicker }
+                }
+                HStack(spacing: Theme.Spacing.s3) {
+                    setTypeMenu
+                    if exercise?.equipment.allowsStackPlates == true { loadModeMenu }
+                    Spacer(minLength: 0)
+                }
+            }
+        } else {
+            HStack(spacing: Theme.Spacing.s3) {
+                Text(weightFieldLabel).sectionLabel().fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                setTypeMenu
+                if exercise?.equipment.allowsStackPlates == true { loadModeMenu }
+                if !entry.unit.isPlates { unitPicker }
+            }
+        }
+    }
+
+    private var setTypeMenu: some View {
+        Menu {
+            Picker("Set type", selection: $entry.kindRaw) {
+                ForEach(SetKind.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+        } label: {
+            Text("\(entry.kind.label) set ▾").font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: Theme.Size.hit)
+        }
+    }
+
+    private var loadModeMenu: some View {
+        Menu {
+            Picker("Load", selection: platesModeBinding) {
+                Text("Weight").tag(false)
+                Text("Plates").tag(true)
+            }
+        } label: {
+            Text(entry.unit.isPlates ? "Plates ▾" : "Weight ▾")
+                .font(.subheadline)
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .frame(minHeight: Theme.Size.hit)
+        }
+        .accessibilityLabel(entry.unit.isPlates ? "Plates" : "Weight")
+    }
+
+    private var unitPicker: some View {
+        Picker("Unit", selection: unitBinding) {
+            ForEach(WeightUnit.massUnits) { Text($0.symbol).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .frame(width: 96)
+        .accessibilityLabel("Unit for \(exercise?.name ?? "this exercise")")
+    }
+
+    @ViewBuilder private var barAndDiagram: some View {
+        Menu {
+            Picker("Bar", selection: barBinding) {
+                ForEach(barOptions, id: \.self) { w in
+                    Text("\(UnitMath.format(w)) \(entry.unit.symbol)")
+                        .monospacedDigit()
+                        .tag(w)
+                }
+            }
+        } label: {
+            Text("Bar \(UnitMath.format(currentBar)) \(entry.unit.symbol) ▾")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+        }
+        .accessibilityLabel("Bar, \(UnitMath.format(currentBar)) \(entry.unit.symbol)")
+
+        if entry.weight > 0 {
+            let plates = plateSet
+            VStack(spacing: Theme.Spacing.s1) {
+                let load = PlateCalculator.load(target: entry.weight, using: plates)
+                // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
+                if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
+                    PlateDiagram(perSide: load.perSide, unit: entry.unit)
+                }
+                Text(WeightText.plateLine(target: entry.weight, plates: plates))
+                    .font(Theme.Fonts.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+
+    private var logButton: some View {
+        Button(entry.isDone ? "Save set" : "Log set") {
+            focus = nil
+            onLog()
+            dismiss()
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(entry.reps <= 0)
     }
 
     /// Rest is the exercise's own: changing it here updates the exercise and
@@ -259,21 +363,53 @@ struct SetEditorSheet: View {
         })
     }
 
+    private func platesStepLabel(minus: Bool) -> String {
+        if entry.unit.isPlates { return minus ? "Fewer plates" : "More plates" }
+        if loadKind == .assisted { return minus ? "Less assistance" : "More assistance" }
+        return minus ? "Less weight" : "More weight"
+    }
+
+    private var platesModeBinding: Binding<Bool> {
+        Binding(get: { exercise?.logAsPlates == true }, set: { on in
+            guard let ex = exercise else { return }
+            LiftStore.setLogAsPlates(ex, on, in: entry.workout, globalUnit: settings.unit,
+                                     settingsBar: settings.plates(for: settings.unit).bar)
+            syncTexts()
+        })
+    }
+
     private var unitBinding: Binding<WeightUnit> {
         Binding(get: { entry.unit }, set: { newUnit in
             guard newUnit != entry.unit else { return }
             // Converts the shown value; never rewrites saved sets.
-            entry.weight = UnitMath.convertLoadable(entry.weight, from: entry.unit, to: newUnit, step: newUnit.defaultStep)
+            let converted = UnitMath.convertLoadable(entry.weight, from: entry.unit, to: newUnit, step: newUnit.defaultStep)
             entry.unit = newUnit
+            let bar = exercise?.resolvedBar(for: newUnit, settingsBar: settings.plates(for: newUnit).bar) ?? settings.plates(for: newUnit).bar
+            entry.weight = BarWeight.floor(converted, bar: bar, usesPlates: usesPlates)
             exercise?.unitOverride = newUnit == settings.unit ? nil : newUnit
             exercise?.plateStep = nil
             syncTexts()
         })
     }
 
+    /// Picking a bar is per-exercise. If this unlogged set is still just the old bar (or below the new one), it moves with the choice.
+    private var barBinding: Binding<Double> {
+        Binding(get: { currentBar }, set: { newBar in
+            guard let ex = exercise else { return }
+            let old = currentBar
+            ex.barWeight = newBar
+            ex.barUnit = entry.unit
+            if !entry.isDone, abs(entry.weight - old) < 0.001 || entry.weight < newBar {
+                entry.weight = newBar
+            }
+            syncTexts()
+        })
+    }
+
     private func adjustWeight(_ delta: Double) {
         Haptics.step()
-        entry.weight = max(0, UnitMath.round(entry.weight + delta, toStep: min(step, abs(delta))))
+        let raw = max(0, UnitMath.round(entry.weight + delta, toStep: min(step, abs(delta))))
+        entry.weight = BarWeight.floor(raw, bar: currentBar, usesPlates: usesPlates)
         if isBodyweightLike {
             addingWeight = entry.weight > 0 || delta > 0
             if entry.weight == 0 { addingWeight = false }

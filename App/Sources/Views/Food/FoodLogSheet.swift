@@ -54,6 +54,7 @@ struct FoodLogSheet: View {
     @State private var typedName = ""
     @State private var typedKcal = ""
     @State private var typedProtein = ""
+    @State private var estimatingTyped = false
     // Edit form
     @State private var editName = ""
     @State private var editKcal = ""
@@ -152,9 +153,10 @@ struct FoodLogSheet: View {
     }
 
     /// Routes a fresh estimate: nothing matched → type with the transcript (AC 133).
-    func show(_ result: MealEstimate, transcript: String) {
+    func show(_ result: MealEstimate, transcript: String, source: String = "voice") {
         estimate = result
-        draft = MealDraft(estimate: result, transcript: transcript)
+        draft = MealDraft(estimate: result, transcript: transcript, source: source)
+        estimatingTyped = false
         if !result.hasEstimate {
             typedName = transcript.prefix(1).uppercased() + transcript.dropFirst()
             stage = .type(.noMatch)
@@ -171,7 +173,7 @@ struct FoodLogSheet: View {
         estimate = next
         questionsAsked += 1
         let keepEdits = draft
-        draft = MealDraft(estimate: next, transcript: keepEdits?.transcript ?? "")
+        draft = MealDraft(estimate: next, transcript: keepEdits?.transcript ?? "", source: keepEdits?.source ?? "voice")
         chosenChip = nil
         typingAmount = false
         amountText = ""
@@ -339,9 +341,12 @@ struct FoodLogSheet: View {
                         Text(EstimateText.mealTotal(kcal: draft.kcal, protein: draft.protein))
                             .font(Theme.Fonts.title.monospacedDigit()).foregroundStyle(Theme.Colors.textPrimary)
                             .padding(.top, Theme.Spacing.s3)
-                        Text(draft.source == "voice" ? EstimateText.caption : "Estimates, based on what you typed.")
-                            .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                            .padding(.top, Theme.Spacing.s1)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if draft.kcal > 0 || draft.protein > 0 {
+                            Text(draft.source == "voice" ? EstimateText.caption : EstimateText.typedCaption)
+                                .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
+                                .padding(.top, Theme.Spacing.s1)
+                        }
                         ForEach(draft.items) { item in
                             // Own VStack per row so the about-line can't share a y-band
                             // with the name or the pinned USDA line (QA R1).
@@ -577,9 +582,9 @@ struct FoodLogSheet: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            Button("Add meal", action: addTyped)
+            Button(estimatingTyped ? "Estimating…" : "Add meal", action: addTyped)
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(typedName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(typedName.trimmingCharacters(in: .whitespaces).isEmpty || estimatingTyped)
                 .padding(.top, Theme.Spacing.s5)
                 .padding(.bottom, Theme.Spacing.s4)
         }
@@ -605,17 +610,38 @@ struct FoodLogSheet: View {
             .accessibilityLabel(prompt)
     }
 
-    /// Typed figures are stored as entered, not looked up (AC 132).
+    /// Typed figures are stored as entered (AC 132). A name with no numbers is
+    /// estimated the same way as a spoken meal, so a typed description is not saved as 0.
     private func addTyped() {
         let name = typedName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        let item = ItemDraft(name: name, kcal: number(typedKcal) ?? 0, protein: number(typedProtein) ?? 0, edited: true)
-        let d = MealDraft(title: name, source: "typed", transcript: draft?.transcript ?? "", items: [item])
         // Resign first so the number pad is gone before the toast appears; otherwise
         // a UI test can match the keyboard's off-screen "Undo" instead of the toast's.
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        FoodLog.shared.save(d, context: context, settings: settings, toasts: toasts)
-        dismiss()
+        if number(typedKcal) != nil || number(typedProtein) != nil {
+            let item = ItemDraft(name: name, kcal: number(typedKcal) ?? 0, protein: number(typedProtein) ?? 0, edited: true)
+            let d = MealDraft(title: name, source: "typed", transcript: name, items: [item])
+            FoodLog.shared.save(d, context: context, settings: settings, toasts: toasts)
+            dismiss()
+            return
+        }
+        // Already tried the estimator (nothing matched): allow a no-estimate
+        // save rather than looping back into Estimating….
+        if case .type(.noMatch) = stage {
+            let item = ItemDraft(name: name, kcal: 0, protein: 0, edited: false, matched: false)
+            let d = MealDraft(title: name, source: "typed", transcript: name, items: [item])
+            FoodLog.shared.save(d, context: context, settings: settings, toasts: toasts)
+            dismiss()
+            return
+        }
+        estimatingTyped = true
+        Task {
+            let est: MealEstimator
+            if let loaded = estimator { est = loaded } else { est = await FoodLog.shared.estimator() }
+            estimator = est
+            let result = await MealUnderstanding.estimate(name, with: est)
+            show(result, transcript: name, source: "typed")
+        }
     }
 
     #if DEBUG

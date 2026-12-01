@@ -5,13 +5,18 @@ public enum EstimateText {
     public static func kcal(_ v: Double) -> Int { Int((v / 10).rounded()) * 10 }
     public static func protein(_ v: Double) -> Int { Int(v.rounded()) }
 
+    /// Shown on the meal sheet when nothing could be estimated (never a confident 0).
+    public static let noEstimate = "Couldn’t estimate. Tap Edit to add numbers."
+
     /// "About 640 kcal, 52 g protein" (meal total).
     public static func mealTotal(kcal k: Double, protein p: Double) -> String {
-        "About \(kcal(k)) kcal, \(protein(p)) g protein"
+        if kcal(k) == 0 && protein(p) == 0 { return noEstimate }
+        return "About \(kcal(k)) kcal, \(protein(p)) g protein"
     }
     /// "about 150 kcal, 12 g protein" (one item).
     public static func item(kcal k: Double, protein p: Double) -> String {
-        "about \(kcal(k)) kcal, \(protein(p)) g protein"
+        if kcal(k) == 0 && protein(p) == 0 { return noEstimate }
+        return "about \(kcal(k)) kcal, \(protein(p)) g protein"
     }
     /// "about 18 g" (a meal row on Log).
     public static func rowProtein(_ p: Double) -> String { "about \(protein(p)) g" }
@@ -71,8 +76,9 @@ public struct DailyProtein: Hashable, Sendable {
 
     /// The Food tab's protein number (AC 124): "about 96 g", "about 96 of 160 g",
     /// or "0 g" for an empty day (nothing to estimate yet).
-    public func value(meals: Int) -> String {
+    public func value(meals: Int, kcal: Double = 0) -> String {
         guard meals > 0 else { return goal.map { "0 of \($0) g" } ?? "0 g" }
+        if rounded == 0 && EstimateText.kcal(kcal) == 0 { return "no estimate" }
         if let goal { return "about \(rounded) of \(goal) g" }
         return "about \(rounded) g"
     }
@@ -88,6 +94,7 @@ public struct DailyProtein: Hashable, Sendable {
     /// is set and not reached, otherwise the day's calories.
     public func caption(kcal: Double, meals: Int) -> String {
         guard meals > 0 else { return "Nothing logged yet today." }
+        if rounded == 0 && EstimateText.kcal(kcal) == 0 { return "Couldn’t estimate. Open a meal to add numbers." }
         if let toGo { return "About \(toGo) g to go. Change the goal in Settings." }
         let k = EstimateText.grouped(EstimateText.kcal(kcal))
         return "About \(k) kcal across \(meals) \(meals == 1 ? "meal" : "meals")."
