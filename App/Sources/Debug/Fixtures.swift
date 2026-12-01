@@ -23,7 +23,7 @@ enum Fixtures {
     ] + platesFrames + redesignFrames + FoodFixtures.frames
 
     /// Build 8: stack Plates load mode (scripts/plates-screenshots.sh).
-    static let platesFrames = ["p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p04-log-plates-large",
+    static let platesFrames = ["p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large",
                                "p05-log-plates-long-name", "p06-exercise-plates", "p07-history-plates"]
     static let longPlatesID = "standing-low-pulley-one-arm-triceps-extension"
 
@@ -199,6 +199,10 @@ enum Fixtures {
             case "p01-log-plates", "p03-set-editor-plates":
                 b.platesHistory("seated-cable-row", daysAgo: [9, 5, 2], count: 7, reps: 10)
                 workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
+            case "p03b-set-editor-weight":
+                // Same cable row as p03, logged as weight so CDO can check AX3 in both modes.
+                b.weightHistory("seated-cable-row", daysAgo: [9, 5, 2], weight: 80, reps: 10)
+                workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
             case "p02-log-plates-empty":
                 b.platesHistory("seated-cable-row", daysAgo: [], count: 0, reps: 10)
                 workout = b.active(["seated-cable-row", "bench-press"], doneSets: 0)
@@ -337,6 +341,31 @@ enum Fixtures {
             return w
         }
 
+        /// Finished sessions of a stack logged as weight in lb (load climbs by 10 lb to `weight`).
+        @discardableResult
+        func weightHistory(_ id: String, daysAgo: [Int], weight: Double, reps: Int) -> Workout? {
+            guard let ex = exercise(id) else { return nil }
+            ex.logAsPlates = false
+            var latest: Workout?
+            for (k, d) in daysAgo.sorted(by: >).enumerated() {
+                let date = Calendar.current.date(byAdding: .day, value: -d, to: Date())!.addingTimeInterval(2 * 3600)
+                let w = Workout(startedAt: date)
+                context.insert(w)
+                let load = max(weight - Double(daysAgo.count - 1 - k) * 10, 10)
+                for s in 0..<3 {
+                    let set = SetEntry(order: s, exerciseOrder: 0, weight: load, unit: .lb, reps: max(reps - s, 1), exercise: ex)
+                    set.restSeconds = 90
+                    set.isDone = true
+                    set.doneAt = date.addingTimeInterval(Double(s + 1) * 150)
+                    context.insert(set)
+                    set.workout = w
+                }
+                w.endedAt = date.addingTimeInterval(40 * 60)
+                latest = w
+            }
+            return latest
+        }
+
         /// Finished sessions of a stack logged as plates (count climbs by one pin to `count`).
         @discardableResult
         func platesHistory(_ id: String, daysAgo: [Int], count: Double, reps: Int) -> Workout? {
@@ -443,7 +472,7 @@ struct FixtureRoot: View {
             if let w = Fixtures.workout { RootView(workout: w) }
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
         case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food",
-             "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p04-log-plates-large", "p05-log-plates-long-name":
+             "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large", "p05-log-plates-long-name":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }

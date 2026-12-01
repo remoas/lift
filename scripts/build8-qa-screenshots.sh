@@ -30,12 +30,12 @@ shoot() { # frame appearance [size]
     xcrun simctl io "$UDID" screenshot "$f" >/dev/null
   fi
 }
-for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p04-log-plates-large p05-log-plates-long-name \
+for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p03b-set-editor-weight p04-log-plates-large p05-log-plates-long-name \
          p06-exercise-plates p07-history-plates la-lock-ready-plates la-lock-resting-plates la-lock-ready-plates-empty \
          la-lock-ready-plates-large; do
   shoot "$f" light; shoot "$f" dark
 done
-for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p04-log-plates-large p05-log-plates-long-name p06-exercise-plates \
+for f in p01-log-plates p02-log-plates-empty p03-set-editor-plates p03b-set-editor-weight p04-log-plates-large p05-log-plates-long-name p06-exercise-plates \
          p07-history-plates la-lock-ready-plates la-lock-ready-plates-large; do
   shoot "$f" light accessibility-extra-large; shoot "$f" dark accessibility-extra-large
 done
