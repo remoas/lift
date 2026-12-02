@@ -40,6 +40,10 @@ on:
         description: "Clip-viewer Grok credit and Settings Acknowledgements (light, dark)"
         type: boolean
         default: false
+      clip_framing:
+        description: "Clip viewer and exercise-detail hero, light and dark, bench press and barbell squat"
+        type: boolean
+        default: false
       watch_screens:
         description: "Watch screenshots only (without the other extras)"
         type: boolean
@@ -83,6 +87,7 @@ jobs:
       - name: Generate project
         run: brew install xcodegen && xcodegen generate
       - name: Build the watch app (watchOS simulator, unsigned)
+        if: ${{ inputs.clip_framing != true || inputs.ios_tests == true || inputs.extras == true || inputs.watch_screens == true }}
         run: |
           set -o pipefail
           TYPE=$(xcrun simctl list devicetypes | grep -E "Apple Watch Series [0-9]+ \(4[56]mm\)" | tail -1 | sed -E 's/ \(com\.apple.*//')
@@ -181,6 +186,18 @@ jobs:
         run: |
           scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small26
           scripts/redesign-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/small18 18
+      - name: Clip framing screenshots
+        if: ${{ !cancelled() && inputs.clip_framing }}
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          if [ ! -d build/dd/Build/Products/Debug-iphonesimulator/Lift.app ]; then
+            xcodebuild -project Lift.xcodeproj -scheme Lift -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > review-logs/clip-framing-build.log 2>&1 \
+              || { grep -E "error:" review-logs/clip-framing-build.log | sort -u | head -80; tail -40 review-logs/clip-framing-build.log; exit 1; }
+          fi
+          scripts/clip-framing-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/clip-framing
       - name: Clip credit and Acknowledgements screenshots
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 15
@@ -195,4 +212,10 @@ jobs:
           path: |
             screenshots-review/
             review-logs/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.clip_framing }}
+        with:
+          name: clip-framing-screenshots
+          path: screenshots-review/clip-framing/
           if-no-files-found: ignore

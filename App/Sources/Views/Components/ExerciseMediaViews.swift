@@ -47,9 +47,11 @@ struct ExerciseThumb: View {
 }
 
 /// AC 152: the exercise detail hero. Full-bleed 4:3 (393 × 295 pt on a 6.1" phone,
-/// running under the status bar) from the re-extracted frame, with a 48 pt play that
-/// opens the clip viewer (AC 149). Stills show the start position; a tap shows the end.
-/// The frame is always bundled, so the hero never waits on a clip (MediaStore).
+/// running under the status bar). A clip's still is the 16:9 poster, aspect-fit
+/// in that box so the athlete and the equipment are not cropped; the sunken
+/// colour fills the bands. A 16:9 outer box would put the centred 48 pt play
+/// control under the navigation bar. Stills show the start position; a tap
+/// shows the end. The still is always bundled, so the hero never waits on a clip.
 struct ExerciseHero: View {
     let media: ExerciseMedia
 
@@ -59,8 +61,10 @@ struct ExerciseHero: View {
     @State private var showEnd = false
     @State private var clip: MediaStore.ClipState?
     @State private var showClip = false
+    /// Set when a tap finds the clip cannot load. The line is the response.
+    @State private var clipUnavailable = false
 
-    static let aspect: CGFloat = 4.0 / 3.0
+    static let aspect: CGFloat = CGFloat(ClipFraming.heroOuterAspect)
 
     var body: some View {
         Color.clear
@@ -70,7 +74,9 @@ struct ExerciseHero: View {
                 ZStack {
                     Theme.Colors.bgSunken
                     if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
+                        Image(uiImage: image).resizable()
+                            .aspectRatio(contentMode: showsFullClipFrame ? .fit : .fill)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .transition(.opacity)
                     }
                     if let end {
@@ -92,12 +98,16 @@ struct ExerciseHero: View {
             }
             #if DEBUG
             .onAppear {
-                if ["24h-clip-credit", "10-clip-credit"].contains(Fixtures.requested) {
+                if ["24h-clip-credit", "10-clip-credit", "cv-viewer-squat"].contains(Fixtures.requested) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showClip = true }
                 }
+                if Fixtures.requested == "cv-unavailable" { clipUnavailable = true }
             }
             #endif
     }
+
+    /// Video heroes show the whole 16:9 poster. Stills pairs stay fill, as before.
+    private var showsFullClipFrame: Bool { media.videoStem != nil }
 
     private var isClipReady: Bool {
         if case .ready = clip { return true }
@@ -115,6 +125,14 @@ struct ExerciseHero: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Play form clip")
+        } else if case .video = media {
+            // Fills the hero so a tap answers before the play glyph exists.
+            // Once the quiet line is up, that line is the accessible text.
+            Button(action: tap) { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityLabel(clip == .downloading ? "Downloading form clips" : "Play form clip")
+                .accessibilityHidden(clipUnavailable || clip == .downloading)
         }
     }
 
@@ -128,6 +146,17 @@ struct ExerciseHero: View {
                 .frame(minHeight: 32)
                 .background(.ultraThinMaterial, in: Capsule())
                 .padding(Theme.Spacing.s3)
+        } else if case .video = media, clipUnavailable, clip == .unavailable {
+            Text("Clip isn't available")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Theme.Spacing.s3)
+                .frame(minHeight: 32)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(Theme.Spacing.s3)
+                .accessibilityLabel("Clip isn't available")
         } else if case .stills = media, end != nil {
             Text(showEnd ? "End" : "Start")
                 .font(.footnote.weight(.semibold))
@@ -150,12 +179,33 @@ struct ExerciseHero: View {
 
     private func tap() {
         switch media {
-        case .video: if isClipReady { showClip = true }
+        case .video: Task { await respondToClipTap() }
         case .stills:
             guard end != nil else { return }
             Haptics.step()
             withAnimation(reduceMotion ? Theme.Motion.fadeReduced : Theme.Motion.crossfade) { showEnd.toggle() }
         case .hold: break
+        }
+    }
+
+    /// Ready: open the viewer, which starts at 1× unless Reduce Motion is on.
+    /// Not available: a quiet line, instead of a tap that does nothing.
+    /// Downloading already shows its own line.
+    private func respondToClipTap() async {
+        let state: MediaStore.ClipState
+        if let clip {
+            state = clip
+        } else {
+            state = await MediaStore.clip(for: media)
+            clip = state
+        }
+        switch state {
+        case .ready:
+            showClip = true
+        case .unavailable:
+            withAnimation(reduceMotion ? nil : Theme.Motion.crossfade) { clipUnavailable = true }
+        case .downloading:
+            break
         }
     }
 
@@ -204,9 +254,22 @@ struct PlayerLayerView: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> LayerView {
         let v = LayerView()
-        v.playerLayer.videoGravity = .resizeAspectFill
+        v.isOpaque = false
+        v.backgroundColor = .clear
+        applyGravity(v.playerLayer)
+        v.playerLayer.backgroundColor = UIColor.clear.cgColor
         v.playerLayer.player = player
         return v
     }
-    func updateUIView(_ v: LayerView, context: Context) { v.playerLayer.player = player }
+    func updateUIView(_ v: LayerView, context: Context) {
+        applyGravity(v.playerLayer)
+        v.playerLayer.player = player
+    }
+    /// Bands outside the 16:9 frame are the canvas behind this view, not a black fill.
+    private func applyGravity(_ layer: AVPlayerLayer) {
+        switch ClipFraming.videoGravity {
+        case .aspectFit: layer.videoGravity = .resizeAspect
+        case .aspectFill: layer.videoGravity = .resizeAspectFill
+        }
+    }
 }
