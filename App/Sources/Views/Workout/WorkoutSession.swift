@@ -137,7 +137,7 @@ final class WorkoutSession {
         if let ex = set.exercise, !wasHit, targetHit(for: ex) { Haptics.step() }
         lastLoggedExercise = set.exercise
         detectRecords(set)
-        // Later sets prefill with what was just logged (AC 64, Ben 2:16 pm).
+        // Later sets: weight from what was just logged; reps from that set number last time.
         if let ex = set.exercise { LiftStore.prefill(ex, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: ex)); _ = LiftStore.save(context) }
         if !workout.isBackLog, settings.autoStartRest { startRest(after: set) }
     }
@@ -376,7 +376,11 @@ final class WorkoutSession {
 
     // MARK: Edits (this workout only)
 
-    func addSet(to exercise: Exercise) { _ = LiftStore.addSet(to: exercise, in: workout, context: context) }
+    func addSet(to exercise: Exercise) {
+        _ = LiftStore.addSet(to: exercise, in: workout, context: context)
+        LiftStore.prefill(exercise, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: exercise))
+        _ = LiftStore.save(context)
+    }
 
     func deleteSet(_ set: SetEntry, toasts: ToastCenter) {
         guard let ex = set.exercise else { return }

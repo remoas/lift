@@ -191,6 +191,8 @@ final class SetEntry {
     /// …and the unit it was entered in.
     var unitRaw: String = WeightUnit.lb.rawValue
     var reps: Int = 0
+    /// Set when the user changes reps this session. Later prefills keep that number.
+    var repsEdited: Bool = false
     var rpe: Double?
     /// The workout slot's plan, copied in at start (and kept on swap).
     var repMin: Int = 8

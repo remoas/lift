@@ -22,5 +22,5 @@ See `RepCounter` in LiftCore. Each axis plus the gravity-vertical axis is band-p
 
 ## Shared rules
 
-- **Prefill:** one rule, `Target.prefill` (first set at the target, later sets = the set just logged). The phone runs it through `LiftStore.prefill`, including after a watch log; the watch's `Prefill.next` is a thin call to it.
+- **Prefill:** one rule, `Prefill.next`. Weight: first set at the target, later sets the weight just logged. Reps on set 2 and later: the same set number last time (or the last set of that session). The phone runs it through `LiftStore.prefill`, including after a watch log; the watch reads the same function.
 - **Exercise search:** the Add exercise list uses the shared LiftCore search (spec.md §10) through `ExerciseFinder`, indexed once with `SearchEntry(library:)`.

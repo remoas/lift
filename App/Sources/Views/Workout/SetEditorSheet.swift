@@ -211,7 +211,12 @@ struct SetEditorSheet: View {
                     .multilineTextAlignment(.center)
                     .fixedSize()
                     .foregroundStyle(Theme.Colors.textPrimary)
-                    .onChange(of: repsText) { _, new in if let v = Int(new), v >= 0 { entry.reps = v } }
+                    .onChange(of: repsText) { _, new in
+                        if let v = Int(new), v >= 0, v != entry.reps {
+                            entry.reps = v
+                            entry.repsEdited = true
+                        }
+                    }
                     .accessibilityLabel("Reps, \(entry.reps)")
                     .accessibilityAdjustableAction { dir in adjustReps(dir == .increment ? 1 : -1) }
             }
@@ -419,7 +424,11 @@ struct SetEditorSheet: View {
 
     private func adjustReps(_ delta: Int) {
         Haptics.step()
-        entry.reps = max(0, entry.reps + delta)
+        let next = max(0, entry.reps + delta)
+        if next != entry.reps {
+            entry.reps = next
+            entry.repsEdited = true
+        }
         syncTexts()
     }
 

@@ -163,7 +163,9 @@ final class RestActivityController {
     func logSet() {
         guard let due = dueSet(), !due.needsWeight else { return }
         if let reps = live?.content.state.reps {
-            due.reps = min(99, max(1, reps))
+            let chosen = min(99, max(1, reps))
+            if chosen != due.reps { due.repsEdited = true }
+            due.reps = chosen
         }
         Haptics.tick()
         if let logHandler {
@@ -260,9 +262,9 @@ final class RestActivityController {
         let kind = ex.loadKind
         let unit = shown?.unit ?? ex.unit(global: .lb)
         let beat = LiftStore.beatIt(for: ex, excluding: open, unit: unit)
-        // AC 115 / Ben 2:16pm: first set of an exercise prefills the target;
-        // later sets prefill what was just logged, so a miss does not snap back.
-        // Beat stays the target. Last: is the previous set (this session, or last time).
+        // Weight: first set at the target, later sets the weight just logged.
+        // Reps on set 2+: the same set number last time. Beat stays the target.
+        // Last: is the previous set (this session, or last time).
         let previous = working.last(where: { $0.isDone })
         let justLogged = previous.map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
         let lastTime: SetTarget?
@@ -272,7 +274,11 @@ final class RestActivityController {
             lastTime = beat.last.first
         }
         let seed = Target.prefill(justLogged: justLogged, target: beat.target, lastTime: lastTime)
-        var reps = seed?.reps ?? shown?.reps ?? ex.repGoal
+        let index = due.flatMap { d in working.firstIndex { $0 === d } } ?? working.count
+        let logged = working.filter(\.isDone).map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
+        let edited: Int? = (due?.repsEdited == true) ? due?.reps : nil
+        let rule = Prefill.next(loggedThisSession: logged, target: beat.target, lastSets: beat.last, repGoal: ex.repGoal, setIndex: index, editedReps: edited)
+        var reps = rule.reps
         // Keep a stepper value the user already chose if this is the same due set.
         if let live, live.content.state.setNumber == due.flatMap({ d in working.firstIndex { $0 === d } }).map({ $0 + 1 }),
            phase != .resting, live.content.state.exercise == name {

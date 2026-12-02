@@ -63,7 +63,7 @@ enum WatchFixtures {
         func resting(_ w: inout LiveWorkout) {
             bench.sets = [hit]
             w.exercises[0] = bench
-            w.rest = RestState(seconds: 150, from: now.addingTimeInterval(-48), setID: hit.id, exercise: bench.name, next: "185 × 9", origin: .watch)
+            w.rest = RestState(seconds: 150, from: now.addingTimeInterval(-48), setID: hit.id, exercise: bench.name, next: "185 × 7", origin: .watch)
         }
         func stack(_ libID: String, _ fallback: String, last: [SetTarget]) -> LiveExercise {
             let e = lib(libID)
@@ -148,7 +148,7 @@ enum WatchFixtures {
         case "w19-crown-focus":
             return Frame(live: live, focusWeight: true)
         case "w20-after-miss":
-            // Ben 2:16pm: set 2 prefills with the 185 × 7 just logged; Beat it stays 185 × 9.
+            // Set 2: weight is the 185 just logged; reps are last time's set 2 (also 7). Beat it stays 185 × 9.
             bench.sets = [LiveSet(weight: 185, unit: .lb, reps: 7, isDone: true, doneAt: now.addingTimeInterval(-150), source: "watch")]
             live.exercises[0] = bench
             return Frame(live: live)

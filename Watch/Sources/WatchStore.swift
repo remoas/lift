@@ -161,6 +161,7 @@ final class WatchStore: NSObject {
         startSessionIfNeeded()
         let wasHit = exercise.targetHit
         var set = exercise.nextSet
+        set.repsEdited = set.repsEdited || reps != exercise.prefill.reps
         set.weight = weight
         set.reps = reps
         set.doneAt = Date()
