@@ -147,6 +147,11 @@ struct ExerciseDetailView: View {
             }
         }
         .ignoresSafeArea(edges: heroMedia != nil ? .top : [])
+        // iOS 26 draws a scroll-edge effect under the navigation bar. With the
+        // hero full-bleed, that multiplies the top sunken band (about 0.74 in
+        // light) and fades into the still, with a hard line through the island.
+        // Hidden only while this screen is showing a hero; other screens keep it.
+        .liftHeroScrollEdgeHidden(heroMedia != nil)
         .task { await MediaStore.prefetch(exercises: [exercise]) }
         .background(Theme.Colors.bgCanvas)
         .navigationTitle("")
@@ -542,6 +547,21 @@ struct ExerciseDetailView: View {
             }
         }
         Color.clear.frame(height: 0).id("exercise-detail-settings-end")
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func liftHeroScrollEdgeHidden(_ hidden: Bool) -> some View {
+        if hidden {
+            if #available(iOS 26.0, *) {
+                self.scrollEdgeEffectHidden(true, for: .top)
+            } else {
+                self
+            }
+        } else {
+            self
+        }
     }
 }
 
