@@ -4962,7 +4962,7 @@
       "front_delts",
       "triceps"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -6164,7 +6164,7 @@
       "abs"
     ],
     "secondaryMuscles": [],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -8154,7 +8154,7 @@
       "biceps",
       "lats"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -8995,7 +8995,7 @@
       "traps",
       "triceps"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -13029,7 +13029,7 @@
       "front_delts",
       "triceps"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -13822,7 +13822,7 @@
       "mid_chest",
       "front_delts"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": null,
@@ -14328,7 +14328,7 @@
       "mid_chest",
       "front_delts"
     ],
-    "equipment": "bodyweight",
+    "equipment": "other",
     "variant": "seated",
     "aliases": [],
     "mediaRef": null,
@@ -16827,7 +16827,7 @@
       "abs"
     ],
     "secondaryMuscles": [],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [
       "Swiss ball crunch",
@@ -18527,7 +18527,7 @@
       "biceps",
       "traps"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [
       "table row",
@@ -19417,7 +19417,7 @@
     "secondaryMuscles": [
       "abs"
     ],
-    "equipment": "other",
+    "equipment": "bodyweight",
     "variant": null,
     "aliases": [],
     "mediaRef": "https://raw.githubusercontent.com/hitmanrepo/open-exercise-illustrations/main/images/wall-handstand-hold/hold.webp",
