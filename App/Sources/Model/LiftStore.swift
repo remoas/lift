@@ -233,11 +233,22 @@ enum LiftStore {
 
     /// Switch a cable or stack machine between Weight and Plates. Unlogged sets
     /// in this workout take the new unit with no conversion, then re-prefill
-    /// from the last session in the same unit.
-    static func setLogAsPlates(_ exercise: Exercise, _ on: Bool, in workout: Workout?, globalUnit: WeightUnit, settingsBar: Double? = nil) {
+    /// from the last session in the same unit. `editing` is the set on screen:
+    /// it takes the new unit too, even when already logged, so the open editor
+    /// can't show Plates in the menu and Weight plus lb/kg on the row. A logged
+    /// set keeps its number.
+    static func setLogAsPlates(_ exercise: Exercise, _ on: Bool, in workout: Workout?, globalUnit: WeightUnit, settingsBar: Double? = nil, editing: SetEntry? = nil) {
         guard on == false || exercise.equipment.allowsStackPlates else { return }
-        exercise.logAsPlates = on
-        let unit = exercise.unit(global: globalUnit)
+        let applied = StackLoad.apply(
+            mode: on ? .plates : .weight,
+            allowsStackPlates: exercise.equipment.allowsStackPlates,
+            unitOverride: exercise.unitOverride,
+            global: globalUnit,
+            setUnit: editing?.unit ?? exercise.unit(global: globalUnit)
+        )
+        exercise.logAsPlates = applied.logAsPlates
+        exercise.unitOverride = applied.unitOverride
+        let unit = applied.setUnit
         if let workout {
             for s in workout.allSets where s.exercise === exercise && !s.isDone {
                 s.unit = unit
@@ -245,6 +256,15 @@ enum LiftStore {
             }
             prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
         }
+        editing?.unit = unit
+    }
+
+    /// Persist a plates unit-override left over from before the flag, so the
+    /// flag and the override can't disagree the next time they're read.
+    static func normalizeLoadMode(_ exercise: Exercise) {
+        let migrated = StackLoad.migrate(logAsPlates: exercise.logAsPlates, unitOverride: exercise.unitOverride, allowsStackPlates: exercise.equipment.allowsStackPlates)
+        if exercise.logAsPlates != migrated.logAsPlates { exercise.logAsPlates = migrated.logAsPlates }
+        if exercise.unitOverride != migrated.unitOverride { exercise.unitOverride = migrated.unitOverride }
     }
 
     // MARK: Day-of edits (this workout only)

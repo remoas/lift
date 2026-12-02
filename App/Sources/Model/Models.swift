@@ -107,9 +107,7 @@ final class Exercise {
     }
 
     func unit(global: WeightUnit) -> WeightUnit {
-        if logAsPlates { return .plates }
-        let override = unitOverride
-        return (override?.isMass == true ? override : nil) ?? global
+        StackLoad.storedUnit(logAsPlates: logAsPlates, unitOverride: unitOverride, allowsStackPlates: equipment.allowsStackPlates, global: global)
     }
 
     func step(for unit: WeightUnit) -> Double {
