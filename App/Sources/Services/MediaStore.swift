@@ -106,31 +106,50 @@ enum MediaStore {
 
     /// A muted, looping, video-only player: the audio track is dropped, so the
     /// shared audio session is never touched (AC 50). nil when the clip isn't ready.
+    ///
+    /// The inserted range is the video track's own time range. Sampled CC0 and
+    /// Grok files are both 24 fps and about 8 s; Grok files also carry an audio
+    /// track a few milliseconds longer than the picture. Using the asset
+    /// duration would follow that movie header, which already matches the
+    /// video track, so this was not stretching playback into slow motion.
+    /// The track range keeps a longer audio edit list from ever padding the picture.
+    ///
+    /// `automaticallyWaitsToMinimizeStalling` defaults to true. On a local file
+    /// that holds `rate` at 0 while `timeControlStatus` is
+    /// `.waitingToPlayAtSpecifiedRate`, which feels like a stuck or slow start.
+    /// It does not change the picture's rate. `defaultRate` stays 1× here;
+    /// the viewer sets it to 0.5× only while that button is selected.
+    /// `AVPlayerLooper` calls `play()` at each loop, and `play()` uses `defaultRate`.
     @MainActor
     static func player(for media: ExerciseMedia) async -> (player: AVQueuePlayer, looper: AVPlayerLooper, duration: Double)? {
         guard case .ready(let url) = await clip(for: media) else { return nil }
         let asset = AVURLAsset(url: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let dur = try? await asset.load(.duration) else { return nil }
+              let range = try? await track.load(.timeRange),
+              range.duration.seconds.isFinite, range.duration.seconds > 0 else { return nil }
         let comp = AVMutableComposition()
         guard let v = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
-              (try? v.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: track, at: .zero)) != nil else { return nil }
+              (try? v.insertTimeRange(range, of: track, at: .zero)) != nil else { return nil }
         v.preferredTransform = (try? await track.load(.preferredTransform)) ?? .identity
         let q = AVQueuePlayer()
         q.isMuted = true
         q.preventsDisplaySleepDuringVideoPlayback = false
         q.audiovisualBackgroundPlaybackPolicy = .pauses
+        q.automaticallyWaitsToMinimizeStalling = false
+        q.defaultRate = ClipPlayback.normalRate
         let looper = AVPlayerLooper(player: q, templateItem: AVPlayerItem(asset: comp))
-        return (q, looper, dur.seconds)
+        return (q, looper, range.duration.seconds)
     }
 
     // MARK: Frames, posters and stills (bundled)
 
-    /// Spec v2 §2.1 hero: the 4:3 frame, then the bundled poster, then a still.
+    /// Video heroes use the 16:9 end poster (`posters/<stem>-end.jpg`, 1200×676).
+    /// `frames43/<stem>-hero.jpg` is a 960×720 centre crop and stays a list
+    /// thumbnail only. Stills pairs and holds are unchanged.
     static func hero(for media: ExerciseMedia) async -> UIImage? {
         if let stem = media.videoStem {
-            if let url = url("frames43/\(stem)-hero.jpg"), let img = await decode(url) { return img }
-            if let url = url("posters/\(stem)-thumb.jpg"), let img = await decode(url) { return img }
+            guard let url = url(ClipFraming.heroPoster(stem: stem)) else { return nil }
+            return await decode(url)
         }
         let file: String?
         switch media {

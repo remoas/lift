@@ -15,6 +15,7 @@ enum Fixtures {
         "18f-picker-squat", "18g-picker-deadlift", "18h-picker-pull-up", "18i-picker-db-incline", "18j-picker-benhc", "18k-picker-pull-ups", "19-reorder",
         "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable",
         "24f-media-video-r18", "24g-media-video-r17",
+        "cv-hero-squat", "cv-viewer-squat", "cv-unavailable",
         "25-finish-sets-left", "26-discard-toast",
         "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit",
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
@@ -59,7 +60,7 @@ enum Fixtures {
         switch requested {
         case "24c-media-reduce-motion": return .reduceMotion
         case "24d-media-loading": return .loading
-        case "24i-media-clips-unavailable": return .clipsUnavailable
+        case "24i-media-clips-unavailable", "cv-unavailable": return .clipsUnavailable
         default: return .normal
         }
     }
@@ -145,11 +146,15 @@ enum Fixtures {
             case "26-discard-toast":
                 // After Discard: a fresh Log with the Undo toast.
                 break
-            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24i-media-clips-unavailable", "24h-clip-credit":
+            case "24a-media-video", "24a-media-video-scrolled", "24c-media-reduce-motion", "24d-media-loading", "24i-media-clips-unavailable", "24h-clip-credit", "cv-unavailable":
                 // Reduce Motion matters for video: End still, "▶ Play" pill, no autoplay.
                 // 24d forces MediaStore .downloading (hero frame + "Downloading form clips").
                 // bench-press is a Grok Imagine clip (C2PA kept; "Created with Grok" in the viewer).
+                // cv-unavailable is that clip with packs forced off, and the quiet line showing.
                 exercise = b.exercise("bench-press")
+            case "cv-hero-squat", "cv-viewer-squat":
+                // Bundled CC0 clip, so the viewer and the hero can be compared with bench press.
+                exercise = b.exercise("barbell-squat")
             case "24f-media-video-r18":
                 // Build 4 QA: a Round 18 CDO-final clip (Upright Cable Row).
                 exercise = b.exercise("upright-cable-row")
@@ -476,7 +481,7 @@ struct FixtureRoot: View {
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
-        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit", "p06-exercise-plates":
+        case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit", "cv-hero-squat", "cv-viewer-squat", "cv-unavailable", "p06-exercise-plates":
             // On a push stack, so Back shows as in the real flow (QA 14).
             if let ex = Fixtures.exercise {
                 // Initial path: the detail is already on top, with no push
