@@ -63,7 +63,7 @@ struct ExerciseDetailView: View {
     }
 
     private var unit: WeightUnit { exercise.unit(global: settings.unit) }
-    private var showingPlates: Bool { exercise.logAsPlates }
+    private var showingPlates: Bool { unit.isPlates }
     private var logged: [LoggedSet] { LiftStore.history(for: exercise).compactMap(\.logged) }
     private var modeLogged: [LoggedSet] { logged.filter { $0.snapshot.unit.isPlates == showingPlates } }
     private struct ChartPoint {
@@ -186,6 +186,7 @@ struct ExerciseDetailView: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
+            LiftStore.normalizeLoadMode(exercise)
             if reduceMotion { reveal = 1 } else { withAnimation(.easeOut(duration: 0.8).speed(Theme.Motion.slowFactor)) { reveal = 1 } }
         }
         .onDisappear { _ = LiftStore.save(context) }
@@ -519,15 +520,19 @@ struct ExerciseDetailView: View {
         }
         .frame(minHeight: Theme.Size.hit)
         if exercise.equipment.allowsStackPlates {
-            Picker("Load", selection: Binding(get: { exercise.logAsPlates }, set: {
-                LiftStore.setLogAsPlates(exercise, $0, in: today, globalUnit: settings.unit, settingsBar: settings.plates(for: settings.unit).bar)
+            // Enum tags, not Bool: iOS 17 and 18 check both Weight and Plates
+            // when the tags are false/true, and a plates unit-override then
+            // leaves lb/kg on screen under a Plates checkmark.
+            Picker("Load", selection: Binding(get: { showingPlates ? StackLoadMode.plates : StackLoadMode.weight }, set: { mode in
+                LiftStore.setLogAsPlates(exercise, mode.isPlates, in: today, globalUnit: settings.unit, settingsBar: settings.plates(for: settings.unit).bar)
             })) {
-                Text("Weight").tag(false)
-                Text("Plates").tag(true)
+                Text(StackLoadMode.weight.title).tag(StackLoadMode.weight)
+                Text(StackLoadMode.plates.title).tag(StackLoadMode.plates)
             }
+            .id(showingPlates)
             .frame(minHeight: Theme.Size.hit)
         }
-        if !exercise.logAsPlates {
+        if !showingPlates {
             Stepper(value: Binding(get: { exercise.step(for: unit) }, set: { exercise.plateStep = $0 }), in: 0.5...20, step: unit == .kg ? 1.25 : 2.5) {
                 Text("Plate step \(UnitMath.format(exercise.step(for: unit))) \(unit.symbol)").monospacedDigit()
             }
@@ -541,7 +546,7 @@ struct ExerciseDetailView: View {
                 }
                 .frame(minHeight: Theme.Size.hit)
             }
-            Picker("Unit", selection: Binding(get: { exercise.unitOverride }, set: { exercise.unitOverride = $0; exercise.plateStep = nil })) {
+            Picker("Unit", selection: Binding(get: { exercise.unitOverride?.isMass == true ? exercise.unitOverride : nil }, set: { exercise.unitOverride = $0; exercise.plateStep = nil })) {
                 Text("Use default (\(settings.unit.symbol))").tag(WeightUnit?.none)
                 ForEach(WeightUnit.massUnits) { Text($0.symbol).tag(WeightUnit?.some($0)) }
             }

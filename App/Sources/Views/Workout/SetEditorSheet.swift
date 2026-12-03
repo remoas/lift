@@ -33,13 +33,15 @@ struct SetEditorSheet: View {
     private var isBodyweightLike: Bool { loadKind != .loaded }
     private var showWeightField: Bool { !isBodyweightLike || addingWeight || entry.weight > 0 }
     private var addWeightLabel: String {
-        if entry.unit.isPlates { return "+ Add plates" }
+        if loadChrome.mode.isPlates { return "+ Add plates" }
         return loadKind == .assisted ? "+ Add assistance" : "+ Add weight"
     }
-    private var weightFieldLabel: String {
-        if entry.unit.isPlates { return "Plates" }
-        return loadKind == .bodyweight && showWeightField ? "Added weight" : "Weight"
+    /// Label, menu and unit from the set on screen. Not the exercise flag:
+    /// those two disagree for a logged set, and the screen then mixes them.
+    private var loadChrome: StackLoad.Chrome {
+        StackLoad.chrome(setUnit: entry.unit, kind: loadKind, showingAddedLoad: showWeightField, unitOverride: exercise?.unitOverride, global: settings.unit)
     }
+    private var weightFieldLabel: String { loadChrome.fieldLabel }
     private var usesPlates: Bool { exercise?.equipment.usesPlates == true }
     private var currentBar: Double {
         exercise?.resolvedBar(for: entry.unit, settingsBar: settings.plates(for: entry.unit).bar)
@@ -79,6 +81,7 @@ struct SetEditorSheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.Colors.bgRaised)
         .onAppear {
+            if let exercise { LiftStore.normalizeLoadMode(exercise) }
             addingWeight = isBodyweightLike && entry.weight > 0
             syncTexts()
             if entry.needsWeight { focus = .weight }
@@ -127,7 +130,7 @@ struct SetEditorSheet: View {
                            plus: StepperCircle(symbol: "plus", label: platesStepLabel(minus: false)) { adjustWeight(step) }) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s1) {
                         TextField("0", text: $weightText)
-                            .keyboardType(entry.unit.isPlates ? .numberPad : .decimalPad)
+                            .keyboardType(loadChrome.mode.isPlates ? .numberPad : .decimalPad)
                             .focused($focus, equals: .weight)
                             .font(Theme.Fonts.numeralHero(heroSize))
                             .multilineTextAlignment(.center)
@@ -139,7 +142,7 @@ struct SetEditorSheet: View {
                                     if v == 0, isBodyweightLike { addingWeight = false }
                                 }
                             }
-                        Text(entry.unit.symbol).font(.title3).foregroundStyle(Theme.Colors.textSecondary)
+                        Text(loadChrome.unitSymbol).font(.title3).foregroundStyle(Theme.Colors.textSecondary)
                     }
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .accessibilityElement(children: .ignore)
@@ -255,7 +258,7 @@ struct SetEditorSheet: View {
                 HStack(alignment: .center, spacing: Theme.Spacing.s3) {
                     Text(weightFieldLabel).sectionLabel().fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if !entry.unit.isPlates { unitPicker }
+                    if loadChrome.showsMassUnit { unitPicker }
                 }
                 HStack(spacing: Theme.Spacing.s3) {
                     setTypeMenu
@@ -269,7 +272,7 @@ struct SetEditorSheet: View {
                 Spacer()
                 setTypeMenu
                 if exercise?.equipment.allowsStackPlates == true { loadModeMenu }
-                if !entry.unit.isPlates { unitPicker }
+                if loadChrome.showsMassUnit { unitPicker }
             }
         }
     }
@@ -287,18 +290,27 @@ struct SetEditorSheet: View {
     }
 
     private var loadModeMenu: some View {
-        Menu {
-            Picker("Load", selection: platesModeBinding) {
-                Text("Weight").tag(false)
-                Text("Plates").tag(true)
+        // Bool tags (`false` = Weight) check both rows on iOS 17 and 18, and
+        // the button can show both words. The tag is the mode enum, inline, so
+        // exactly one row matches, and the label is that same mode.
+        let mode = loadChrome.mode
+        return Menu {
+            Picker(selection: loadModeBinding) {
+                Text(StackLoadMode.weight.title).tag(StackLoadMode.weight)
+                Text(StackLoadMode.plates.title).tag(StackLoadMode.plates)
+            } label: {
+                EmptyView()
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         } label: {
-            Text(entry.unit.isPlates ? "Plates ▾" : "Weight ▾")
+            Text("\(mode.title) ▾")
                 .font(.subheadline)
                 .foregroundStyle(Theme.Colors.textSecondary)
                 .frame(minHeight: Theme.Size.hit)
         }
-        .accessibilityLabel(entry.unit.isPlates ? "Plates" : "Weight")
+        .id(mode)
+        .accessibilityLabel(mode.title)
     }
 
     private var unitPicker: some View {
@@ -369,18 +381,22 @@ struct SetEditorSheet: View {
     }
 
     private func platesStepLabel(minus: Bool) -> String {
-        if entry.unit.isPlates { return minus ? "Fewer plates" : "More plates" }
+        if loadChrome.mode.isPlates { return minus ? "Fewer plates" : "More plates" }
         if loadKind == .assisted { return minus ? "Less assistance" : "More assistance" }
         return minus ? "Less weight" : "More weight"
     }
 
-    private var platesModeBinding: Binding<Bool> {
-        Binding(get: { exercise?.logAsPlates == true }, set: { on in
-            guard let ex = exercise else { return }
-            LiftStore.setLogAsPlates(ex, on, in: entry.workout, globalUnit: settings.unit,
-                                     settingsBar: settings.plates(for: settings.unit).bar)
-            syncTexts()
-        })
+    /// The checkmark, the label and the unit are `entry.unit`. Choosing a row
+    /// writes that unit onto this set, logged or not.
+    private var loadModeBinding: Binding<StackLoadMode> {
+        Binding(get: { loadChrome.mode }, set: { setLoadMode($0) })
+    }
+
+    private func setLoadMode(_ mode: StackLoadMode) {
+        guard let ex = exercise, mode != loadChrome.mode else { return }
+        LiftStore.setLogAsPlates(ex, mode.isPlates, in: entry.workout, globalUnit: settings.unit,
+                                 settingsBar: settings.plates(for: settings.unit).bar, editing: entry)
+        syncTexts()
     }
 
     private var unitBinding: Binding<WeightUnit> {

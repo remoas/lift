@@ -146,6 +146,138 @@ final class StackPlatesTests: XCTestCase {
         XCTAssertNil(b.why.range(of: "Estimated max"))
     }
 
+    // MARK: Mode, label, unit and the menu checkmark
+
+    func testPlatesChromeDoesNotSayWeightOrShowAMassUnit() {
+        let chrome = StackLoad.chrome(setUnit: .plates, kind: .loaded, showingAddedLoad: false, unitOverride: .kg, global: .lb)
+        XCTAssertEqual(chrome.mode, .plates)
+        XCTAssertEqual(chrome.fieldLabel, "Plates")
+        XCTAssertEqual(chrome.menuTitle, "Plates")
+        XCTAssertEqual(chrome.unitSymbol, "plates")
+        XCTAssertFalse(chrome.showsMassUnit)
+        XCTAssertEqual(chrome.massUnit, .kg)
+        XCTAssertEqual(chrome.checked, [.plates])
+        XCTAssertEqual(StackLoadMode.allCases.filter { $0 == chrome.mode }, [.plates])
+        XCTAssertFalse(chrome.fieldLabel.localizedCaseInsensitiveContains("weight"))
+        XCTAssertFalse(chrome.menuTitle.localizedCaseInsensitiveContains("weight"))
+    }
+
+    func testWeightChromeDoesNotSayPlates() {
+        let pounds = StackLoad.chrome(setUnit: .lb, kind: .loaded, showingAddedLoad: false, unitOverride: nil, global: .kg)
+        XCTAssertEqual(pounds.mode, .weight)
+        XCTAssertEqual(pounds.fieldLabel, "Weight")
+        XCTAssertEqual(pounds.menuTitle, "Weight")
+        XCTAssertEqual(pounds.unitSymbol, "lb")
+        XCTAssertTrue(pounds.showsMassUnit)
+        XCTAssertEqual(pounds.massUnit, .lb)
+        XCTAssertEqual(pounds.checked, [.weight])
+
+        let kilos = StackLoad.chrome(setUnit: .kg, kind: .loaded, showingAddedLoad: false, unitOverride: .lb, global: .lb)
+        XCTAssertEqual(kilos.unitSymbol, "kg")
+        XCTAssertEqual(kilos.massUnit, .kg)
+        XCTAssertEqual(kilos.checked, [.weight])
+        XCTAssertFalse(kilos.fieldLabel.localizedCaseInsensitiveContains("plate"))
+        XCTAssertFalse(kilos.menuTitle.localizedCaseInsensitiveContains("plate"))
+        XCTAssertNotEqual(kilos.unitSymbol, "plates")
+
+        let added = StackLoad.chrome(setUnit: .lb, kind: .bodyweight, showingAddedLoad: true, unitOverride: nil, global: .lb)
+        XCTAssertEqual(added.fieldLabel, "Added weight")
+        XCTAssertTrue(added.showsMassUnit)
+    }
+
+    /// A logged pound set stays Weight on screen even when the exercise flag
+    /// was already switched to plates. The flag is not an input: the set's unit
+    /// is, so the label, the menu and lb/kg can't split.
+    func testLoggedMassSetStaysWeight() {
+        let chrome = StackLoad.chrome(setUnit: .lb, kind: .loaded, showingAddedLoad: false, unitOverride: nil, global: .lb)
+        XCTAssertEqual(chrome.mode, .weight)
+        XCTAssertEqual(chrome.checked, [.weight])
+        XCTAssertTrue(chrome.showsMassUnit)
+        XCTAssertEqual(chrome.unitSymbol, "lb")
+    }
+
+    func testSwitchingAgreesForPoundsAndKilos() {
+        for global in [WeightUnit.lb, .kg] {
+            let plates = StackLoad.apply(mode: .plates, allowsStackPlates: true, unitOverride: global == .kg ? .kg : nil, global: global, setUnit: global)
+            XCTAssertTrue(plates.logAsPlates)
+            XCTAssertEqual(plates.mode, .plates)
+            XCTAssertEqual(plates.setUnit, .plates)
+            let shown = StackLoad.chrome(setUnit: plates.setUnit, kind: .loaded, showingAddedLoad: false, unitOverride: plates.unitOverride, global: global)
+            XCTAssertEqual(shown.mode, .plates)
+            XCTAssertEqual(shown.checked, [.plates])
+            XCTAssertEqual(shown.fieldLabel, "Plates")
+            XCTAssertEqual(shown.menuTitle, "Plates")
+            XCTAssertFalse(shown.showsMassUnit)
+            XCTAssertEqual(shown.unitSymbol, "plates")
+
+            let weight = StackLoad.apply(mode: .weight, allowsStackPlates: true, unitOverride: plates.unitOverride, global: global, setUnit: plates.setUnit)
+            XCTAssertFalse(weight.logAsPlates)
+            XCTAssertEqual(weight.mode, .weight)
+            XCTAssertEqual(weight.setUnit, global)
+            let back = StackLoad.chrome(setUnit: weight.setUnit, kind: .loaded, showingAddedLoad: false, unitOverride: weight.unitOverride, global: global)
+            XCTAssertEqual(back.mode, .weight)
+            XCTAssertEqual(back.checked, [.weight])
+            XCTAssertEqual(back.fieldLabel, "Weight")
+            XCTAssertTrue(back.showsMassUnit)
+            XCTAssertEqual(back.massUnit, global)
+            XCTAssertEqual(back.unitSymbol, global.symbol)
+        }
+    }
+
+    func testLeavingPlatesRestoresKilogramsWhenTheGlobalUnitIsPounds() {
+        let plates = StackLoad.apply(mode: .plates, allowsStackPlates: true, unitOverride: nil, global: .lb, setUnit: .kg)
+        XCTAssertEqual(plates.setUnit, .plates)
+        XCTAssertEqual(plates.unitOverride, .kg)
+        let back = StackLoad.apply(mode: .weight, allowsStackPlates: true, unitOverride: plates.unitOverride, global: .lb, setUnit: plates.setUnit)
+        XCTAssertEqual(back.setUnit, .kg)
+        XCTAssertFalse(back.logAsPlates)
+        let chrome = StackLoad.chrome(setUnit: back.setUnit, kind: .loaded, showingAddedLoad: false, unitOverride: back.unitOverride, global: .lb)
+        XCTAssertEqual(chrome.unitSymbol, "kg")
+        XCTAssertEqual(chrome.checked, [.weight])
+        XCTAssertTrue(chrome.showsMassUnit)
+    }
+
+    func testPlatesModeIsRefusedOnABarbell() {
+        let applied = StackLoad.apply(mode: .plates, allowsStackPlates: false, unitOverride: .lb, global: .lb, setUnit: .lb)
+        XCTAssertEqual(applied.mode, .weight)
+        XCTAssertFalse(applied.logAsPlates)
+        XCTAssertEqual(applied.setUnit, .lb)
+        XCTAssertEqual(applied.unitOverride, .lb)
+    }
+
+    func testMigrateFoldsAPlatesOverrideIntoTheFlag() {
+        let cable = StackLoad.migrate(logAsPlates: false, unitOverride: .plates, allowsStackPlates: true)
+        XCTAssertTrue(cable.logAsPlates)
+        XCTAssertNil(cable.unitOverride)
+        XCTAssertEqual(StackLoad.storedUnit(logAsPlates: false, unitOverride: .plates, allowsStackPlates: true, global: .lb), .plates)
+
+        let bar = StackLoad.migrate(logAsPlates: false, unitOverride: .plates, allowsStackPlates: false)
+        XCTAssertFalse(bar.logAsPlates)
+        XCTAssertNil(bar.unitOverride)
+        XCTAssertEqual(StackLoad.storedUnit(logAsPlates: false, unitOverride: .plates, allowsStackPlates: false, global: .kg), .kg)
+
+        let kept = StackLoad.migrate(logAsPlates: false, unitOverride: .kg, allowsStackPlates: true)
+        XCTAssertFalse(kept.logAsPlates)
+        XCTAssertEqual(kept.unitOverride, .kg)
+        XCTAssertEqual(StackLoad.storedUnit(logAsPlates: false, unitOverride: .kg, allowsStackPlates: true, global: .lb), .kg)
+
+        let already = StackLoad.migrate(logAsPlates: true, unitOverride: .lb, allowsStackPlates: true)
+        XCTAssertTrue(already.logAsPlates)
+        XCTAssertEqual(already.unitOverride, .lb)
+        XCTAssertEqual(StackLoad.storedUnit(logAsPlates: true, unitOverride: .lb, allowsStackPlates: true, global: .kg), .plates)
+    }
+
+    func testEachModeChecksExactlyOneMenuRow() {
+        for mode in StackLoadMode.allCases {
+            let unit: WeightUnit = mode.isPlates ? .plates : .lb
+            let chrome = StackLoad.chrome(setUnit: unit, kind: .loaded, showingAddedLoad: false, unitOverride: nil, global: .lb)
+            XCTAssertEqual(chrome.checked.count, 1)
+            XCTAssertEqual(chrome.checked, [mode])
+            XCTAssertEqual(chrome.menuTitle, mode.title)
+            XCTAssertEqual(chrome.showsMassUnit, !mode.isPlates)
+        }
+    }
+
     func testRowAccessibilityUsesPlateWords() {
         let empty = SetRowModel(id: UUID(), number: 1, kind: .working, lastTime: nil, weightText: nil,
                                 unit: .plates, reps: 10, secondary: nil, state: .current, loadKind: .loaded, weight: 0)
