@@ -8,6 +8,7 @@ import LiftCore
 struct LiftWidgetsBundle: WidgetBundle {
     var body: some Widget {
         RestLiveActivity()
+        TrainingWeekWidget()
     }
 }
 

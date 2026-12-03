@@ -28,6 +28,31 @@ final class AppSettings {
     /// Write each saved meal's protein and calories to Apple Health. Off by default (AC 131).
     var mealsToHealth: Bool { didSet { defaults.set(mealsToHealth, forKey: Keys.mealsToHealth) } }
 
+    /// Days to train in a Monday-start week. The Log line never blocks, and a
+    /// rest day is never a miss. Default 3.
+    var weeklyGoal: Int {
+        didSet {
+            let clamped = WeekConsistency.clampedGoal(weeklyGoal)
+            if clamped != weeklyGoal { weeklyGoal = clamped; return }
+            defaults.set(clamped, forKey: Keys.weeklyGoal)
+        }
+    }
+    /// Optional reminder on usual training days. Off until they ask.
+    var usualReminderEnabled: Bool { didSet { defaults.set(usualReminderEnabled, forKey: Keys.usualOn) } }
+    /// The Finish ask has been answered (yes or not now), so it is not shown again.
+    var usualReminderAsked: Bool { didSet { defaults.set(usualReminderAsked, forKey: Keys.usualAsked) } }
+    /// Calendar weekdays (1 = Sunday) the reminder is set for. At most three.
+    var usualReminderWeekdays: [Int] {
+        didSet { defaults.set(usualReminderWeekdays, forKey: Keys.usualDays) }
+    }
+    /// Monday that the quiet-week line was shown for. One open per week.
+    var quietWeekNoteStart: Date? {
+        didSet {
+            if let quietWeekNoteStart { defaults.set(quietWeekNoteStart, forKey: Keys.quietWeek) }
+            else { defaults.removeObject(forKey: Keys.quietWeek) }
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         // Ben's Bermuda gym is in pounds, so lb is the default.
@@ -41,6 +66,12 @@ final class AppSettings {
         healthEnabled = defaults.object(forKey: Keys.health) as? Bool
         proteinGoal = defaults.object(forKey: Keys.proteinGoal) as? Int
         mealsToHealth = defaults.object(forKey: Keys.mealsToHealth) as? Bool ?? false
+        let storedGoal = defaults.object(forKey: Keys.weeklyGoal) as? Int ?? WeekConsistency.defaultGoal
+        weeklyGoal = WeekConsistency.clampedGoal(storedGoal)
+        usualReminderEnabled = defaults.bool(forKey: Keys.usualOn)
+        usualReminderAsked = defaults.bool(forKey: Keys.usualAsked)
+        usualReminderWeekdays = Self.weekdays(defaults, Keys.usualDays)
+        quietWeekNoteStart = defaults.object(forKey: Keys.quietWeek) as? Date
         plateSetKg = Self.load(defaults, Keys.platesKg) ?? .standardKg
         plateSetLb = Self.load(defaults, Keys.platesLb) ?? .standardLb
     }
@@ -59,6 +90,12 @@ final class AppSettings {
         d.data(forKey: key).flatMap { try? JSONDecoder().decode(PlateSet.self, from: $0) }
     }
 
+    private static func weekdays(_ d: UserDefaults, _ key: String) -> [Int] {
+        if let days = d.array(forKey: key) as? [Int] { return days }
+        if let days = d.array(forKey: key) as? [NSNumber] { return days.map(\.intValue) }
+        return []
+    }
+
     private enum Keys {
         static let unit = "lift.unit"
         static let secondary = "lift.showOtherUnit"
@@ -72,5 +109,10 @@ final class AppSettings {
         static let health = "lift.health"
         static let proteinGoal = "lift.food.proteinGoal"
         static let mealsToHealth = "lift.food.health"
+        static let weeklyGoal = "lift.week.goal"
+        static let usualOn = "lift.usual.on"
+        static let usualAsked = "lift.usual.asked"
+        static let usualDays = "lift.usual.days"
+        static let quietWeek = "lift.week.quietShown"
     }
 }

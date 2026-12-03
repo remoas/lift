@@ -98,6 +98,8 @@ struct RootView: View {
         }
         .onAppear {
             if log == nil { refreshLog() }
+            TrainingWeekSync.publish(context: context)
+            TrainingWeekSync.refreshReminder(settings: settings, context: context)
             #if DEBUG
             // Rest dock on Food, under the mic pill, with a toast above both.
             if Fixtures.requested == "04c-rest-food" {
@@ -109,7 +111,11 @@ struct RootView: View {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshLog() }
+            if phase == .active {
+                refreshLog()
+                TrainingWeekSync.publish(context: context)
+                TrainingWeekSync.refreshReminder(settings: settings, context: context)
+            }
         }
         // The rest Live Activity: a tap that isn't +30s or Skip opens the workout (AC 109).
         .onOpenURL { url in if url.scheme == "lift", url.host == "workout" { tab = .log } }
@@ -119,6 +125,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .liftWatchFinished)) { note in
             // Finished on the watch: a fresh log here too, with the same toast.
             refreshLog()
+            TrainingWeekSync.publish(context: context)
+            TrainingWeekSync.refreshReminder(settings: settings, context: context)
             if let saved = note.object as? Workout {
                 let day = saved.startedAt.formatted(.dateTime.weekday(.wide))
                 toasts.show("Saved \(day)'s workout", action: "View", undo: { tab = .history })

@@ -166,6 +166,23 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// Full-width secondary button. Sunken, not an Ember fill, so Finish keeps
+/// one orange (Done). Continuous corners, 44 pt minimum.
+struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+            .foregroundStyle(Theme.Colors.textPrimary)
+            .background(Theme.Colors.bgRaised, in: .continuous(Theme.Radius.button))
+            .overlay {
+                RoundedRectangle.smooth(Theme.Radius.button)
+                    .strokeBorder(Theme.Colors.separator, lineWidth: 0.5)
+            }
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 /// Quiet text action in accent, ≥44 pt tall.
 /// Accent only for the primary text actions (Add exercise, Back to workout,
 /// Save workouts to Apple Health); secondary ones (Add set, Not now, Add a

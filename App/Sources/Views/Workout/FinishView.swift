@@ -22,6 +22,8 @@ struct FinishView: View {
     @FocusState private var noteFocused: Bool
     @State private var beaten: [Beaten] = []
     @State private var targetCount = 0
+    @State private var sharePayload: SharePayload?
+    @Query(filter: #Predicate<Workout> { $0.endedAt != nil }) private var savedWorkouts: [Workout]
     /// SE / mini class screens (safe-area height under 745 pt; iPhone 16 is ~760): the
     /// layout tightens so every target row ends above the pinned Done (QA, SE finish).
     @State private var shortScreen = false
@@ -88,6 +90,12 @@ struct FinishView: View {
                     .accessibilityElement(children: .combine)
                     .padding(.top, Theme.Spacing.s3)
                 }
+                if canShare, !bests.isEmpty, !shortScreen {
+                    Button("Share", action: shareCard)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityHint("Shares an image of this workout")
+                        .padding(.top, Theme.Spacing.s3)
+                }
 
                 if !beaten.isEmpty {
                     section(shortScreen && !bests.isEmpty ? "Targets beaten · \(bests.count) new best\(bests.count == 1 ? "" : "s")" : "Targets beaten") {
@@ -112,6 +120,17 @@ struct FinishView: View {
                         row(last: true) { Text("\(volumeText(workout.volumeKg)) moved").font(.body.monospacedDigit()) } detail: { volumeDetail }
                     }
                 }
+
+                if canShare, bests.isEmpty || shortScreen {
+                    Button("Share", action: shareCard)
+                        .buttonStyle(TextActionStyle(neutral: true))
+                        .accessibilityHint("Shares an image of this workout")
+                }
+                if canShare {
+                    Button("Invite a friend", action: shareInvite)
+                        .buttonStyle(TextActionStyle(secondary: true))
+                }
+                if showUsualAsk { usualAsk }
 
                 if shortScreen, !noting {
                     // On a short screen the note link scrolls with the content, so the pinned
@@ -161,14 +180,16 @@ struct FinishView: View {
             }
         }
         .onAppear(perform: prepare)
+        .sheet(item: $sharePayload) { payload in
+            ActivityShareSheet(items: payload.items)
+                .presentationDragIndicator(.visible)
+        }
     }
 
     // MARK: Pieces
 
     private var eyebrow: String {
-        let end = workout.endedAt ?? workout.doneSets.compactMap(\.doneAt).max() ?? workout.startedAt
-        let minutes = max(1, Int((end.timeIntervalSince(workout.startedAt) / 60).rounded()))
-        return "\(minutes) min · \(workout.doneSets.count) sets"
+        "\(minutes) min · \(workout.doneSets.count) sets"
     }
 
     @ViewBuilder private var lede: some View {
@@ -317,8 +338,86 @@ struct FinishView: View {
             return
         }
         if isPending { LiftStore.finish(workout, context: context) } else { _ = LiftStore.save(context) }
+        TrainingWeekSync.publish(context: context)
+        TrainingWeekSync.refreshReminder(settings: settings, context: context)
         HealthSync.saveIfOwned(workout, healthEnabled: settings.healthEnabled, context: context, toasts: toasts)
         onDone()
+    }
+
+    private var canShare: Bool { !workout.doneSets.isEmpty }
+    private var bestNames: [String] {
+        var seen = Set<String>()
+        return beaten.filter(\.isAllTimeBest).map(\.exercise.name).filter { seen.insert($0).inserted }
+    }
+    private var shareModel: ShareCardModel {
+        ShareCardModel(weekday: workout.startedAt.formatted(.dateTime.weekday(.wide)),
+                       minutes: minutes, sets: workout.doneSets.count,
+                       volume: volumeText(workout.volumeKg), bests: bestNames)
+    }
+    private var minutes: Int {
+        let end = workout.endedAt ?? workout.doneSets.compactMap(\.doneAt).max() ?? workout.startedAt
+        return max(1, Int((end.timeIntervalSince(workout.startedAt) / 60).rounded()))
+    }
+
+    private func shareCard() {
+        guard let image = ShareCardRenderer.image(for: shareModel) else {
+            toasts.show("Couldn't make that card.")
+            return
+        }
+        sharePayload = SharePayload(items: [image])
+    }
+
+    private func shareInvite() {
+        sharePayload = SharePayload(items: [LiftInvite.message()])
+    }
+
+    /// First saved workout only. The explanation is on the screen; the system
+    /// prompt waits until Remind me.
+    private var showUsualAsk: Bool {
+        !settings.usualReminderAsked && !settings.usualReminderEnabled && isFirstWorkout
+    }
+    private var isFirstWorkout: Bool {
+        !workout.doneSets.isEmpty && savedWorkouts.allSatisfy { $0.id == workout.id }
+    }
+    private var promptDays: [Int] {
+        UsualTraining.promptWeekdays(starts: [workout.startedAt] + savedWorkouts.map(\.startedAt), workoutStart: workout.startedAt)
+    }
+
+    private var usualAsk: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+            Text(UsualTraining.promptTitle(weekdays: promptDays))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(UsualTraining.explanation)
+                .font(.subheadline)
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Theme.Spacing.s4) {
+                Button("Remind me") { acceptReminder() }.buttonStyle(TextActionStyle())
+                Button("Not now") { settings.usualReminderAsked = true }.buttonStyle(TextActionStyle(secondary: true))
+            }
+        }
+        .padding(Theme.Spacing.s4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .padding(.top, Theme.Spacing.s3)
+    }
+
+    private func acceptReminder() {
+        let days = promptDays
+        let starts = [workout.startedAt] + savedWorkouts.map(\.startedAt)
+        settings.usualReminderAsked = true
+        settings.usualReminderEnabled = true
+        settings.usualReminderWeekdays = days
+        let hour = UsualTraining.reminderHour(starts: starts)
+        Task {
+            let ok = await UsualReminderScheduler.enable(weekdays: days, hour: hour)
+            if !ok {
+                settings.usualReminderEnabled = false
+                toasts.show("Notifications are off for Lift. Turn them on in Settings.")
+            }
+        }
     }
 
     private func volumeNumber(_ kg: Double) -> String {
@@ -326,6 +425,11 @@ struct FinishView: View {
     }
 
     private func volumeText(_ kg: Double) -> String { "\(volumeNumber(kg)) \(unit.symbol)" }
+}
+
+private struct SharePayload: Identifiable {
+    let id = UUID()
+    let items: [Any]
 }
 
 /// Writes a finished workout to Apple Health after Done. Outlives the summary;

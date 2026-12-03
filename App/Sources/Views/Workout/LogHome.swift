@@ -17,13 +17,26 @@ struct LogHome: View {
     private var finished: [Workout]
     /// More than one finished workout on a tapped day.
     @State private var choosing: DayWorkouts?
+    /// Shown once, on the first open after a week that came in under the goal.
+    @State private var quietLine: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
             Text(Date().formatted(.dateTime.day().month(.wide)))
                 .font(.subheadline.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
                 .padding(.top, -Theme.Spacing.s3)
-            WeekStrip(entries: weekEntries, onSelectDay: { openDay($0) })
+            VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                WeekStrip(entries: weekEntries, onSelectDay: { openDay($0) })
+                Text(WeekConsistency.line(trainedDays: trainedThisWeek))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                if let quietLine {
+                    Text(quietLine)
+                        .font(.body.monospacedDigit())
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if cloud.isRestoring {
                 restoringCard
             } else if cloud.restoreFailed {
@@ -62,9 +75,25 @@ struct LogHome: View {
         }
         .padding(.top, Theme.Spacing.s3)
         .task { await MediaStore.prefetch(exercises: recents) }
+        .onAppear { noteQuietWeek() }
+        .onChange(of: finished.count) { _, _ in noteQuietWeek() }
         .sheet(item: $choosing) { day in
             DayWorkoutsSheet(day: day)
         }
+    }
+
+    private var trainedThisWeek: Int {
+        WeekConsistency.trainedDayCount(starts: finished.map(\.startedAt))
+    }
+
+    /// One gentle line after a lighter week. Stored so the next open this week stays quiet.
+    private func noteQuietWeek() {
+        let now = Date()
+        let week = Week.start(of: now)
+        if let shown = settings.quietWeekNoteStart, HistoryCalendar.isSameDay(shown, as: week) { return }
+        guard let line = WeekConsistency.quietWeekLine(starts: finished.map(\.startedAt), now: now, goal: settings.weeklyGoal) else { return }
+        quietLine = line
+        settings.quietWeekNoteStart = week
     }
 
     /// Finished workouts that started on the local calendar day of `now`.

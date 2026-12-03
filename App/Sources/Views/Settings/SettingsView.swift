@@ -7,10 +7,13 @@ import FoodCore
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(CloudSyncMonitor.self) private var cloud
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<Workout> { $0.endedAt != nil }) private var finished: [Workout]
     @State private var exportURL: URL?
     @State private var lastGoal: Int?
+    @State private var reminderDenied = false
     /// Pushed screens by name, so a fixture can open on Acknowledgements with Back showing.
     @State private var path: [String]
 
@@ -52,6 +55,18 @@ struct SettingsView: View {
                     restStepper("Working sets", value: $settings.workingRestSeconds)
                     restStepper("Warm-up sets", value: $settings.warmupRestSeconds)
                 } header: { Text("Rest").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) }
+
+                Section {
+                    Stepper(value: $settings.weeklyGoal, in: 1...7) {
+                        LabeledContent("Days a week") { muted("\(settings.weeklyGoal)").monospacedDigit() }
+                    }
+                    .frame(minHeight: Theme.Size.hit)
+                    Toggle(isOn: Binding(get: { settings.usualReminderEnabled }, set: { on in
+                        setReminder(on)
+                    })) { SettingsLabel("Remind me on training days", "bell") }
+                } header: { Text("Training").textCase(nil).foregroundStyle(Theme.Colors.textSecondary) } footer: {
+                    muted(trainingFooter)
+                }
 
                 Section {
                     Toggle(isOn: $settings.celebrateBanner) { SettingsLabel("Banner", "rectangle.topthird.inset.filled") }
@@ -123,6 +138,41 @@ struct SettingsView: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    private var trainingFooter: String {
+        if reminderDenied { return "Notifications are off for Lift. Turn them on in Settings." }
+        if settings.usualReminderEnabled {
+            let names = UsualTraining.list(settings.usualReminderWeekdays)
+            if names.isEmpty { return "On. Lift will remind you once a training day repeats." }
+            return "On. You usually train on \(names)."
+        }
+        return "After a quiet week, Log shows one line. The reminder stays off until you ask, and it only lands on days you usually train."
+    }
+
+    private func setReminder(_ on: Bool) {
+        guard on else {
+            settings.usualReminderEnabled = false
+            reminderDenied = false
+            UsualReminderScheduler.cancel()
+            return
+        }
+        let starts = finished.map(\.startedAt)
+        let days = UsualTraining.scheduleWeekdays(starts: starts, fallback: settings.usualReminderWeekdays)
+        settings.usualReminderAsked = true
+        settings.usualReminderEnabled = true
+        settings.usualReminderWeekdays = days
+        let hour = UsualTraining.reminderHour(starts: starts)
+        Task {
+            let ok = await UsualReminderScheduler.enable(weekdays: days, hour: hour)
+            if ok {
+                reminderDenied = false
+            } else {
+                settings.usualReminderEnabled = false
+                reminderDenied = true
+                toasts.show("Notifications are off for Lift. Turn them on in Settings.")
+            }
+        }
     }
 
     private func restStepper(_ label: String, value: Binding<Int>) -> some View {

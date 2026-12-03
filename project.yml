@@ -48,6 +48,7 @@ targets:
       - target: LiftWidgets
         embed: true
       - sdk: ActivityKit.framework
+      - sdk: WidgetKit.framework
     entitlements:
       path: App/Lift.entitlements
       properties:
@@ -56,6 +57,10 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.benspink.lift]
         com.apple.developer.icloud-services: [CloudKit]
         aps-environment: development
+        # Shared with LiftWidgets. Unsigned CI (CODE_SIGNING_ALLOWED=NO) does not
+        # need this group registered; a signed archive does (group.com.benspink.lift
+        # on both App IDs). The rest Live Activity does not read this store.
+        com.apple.security.application-groups: [group.com.benspink.lift]
     info:
       path: App/Info.plist
       properties:
@@ -106,6 +111,10 @@ targets:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
       - sdk: ActivityKit.framework
+    entitlements:
+      path: Widgets/LiftWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.benspink.lift]
     info:
       path: Widgets/Info.plist
       properties:
