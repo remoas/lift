@@ -197,6 +197,8 @@ struct ExercisePage: View {
     @State private var idle: Task<Void, Never>?
     /// The tapped-open Last list.
     @State private var showFullLast = false
+    /// Set id whose reps the user already changed. A later sync must not put the prefill back.
+    @State private var repsHeldFor: UUID?
     /// 40/41 mm: "Double tap to log." once, on the first first-time page the user
     /// sees, until they log a set or leave that page (CDO watch QA 5, Should 1).
     @AppStorage("watch.doubleTapHintSeen") private var hintSeen = false
@@ -254,7 +256,11 @@ struct ExercisePage: View {
             armIdle()
         }
         .onChange(of: weight) { _, _ in armIdle() }
-        .onChange(of: reps) { _, _ in armIdle() }
+        .onChange(of: reps) { _, new in
+            let next = exercise.nextSet
+            if Int(new.rounded()) != max(next.reps, 1) { repsHeldFor = next.id }
+            armIdle()
+        }
     }
 
     // The log state: name, Last, Beat it with the bar, the prefill, Log set.
@@ -637,7 +643,9 @@ struct ExercisePage: View {
     private func load() {
         let next = exercise.nextSet
         weight = UnitMath.convert(next.weight, from: next.unit, to: exercise.unit)
-        reps = Double(max(next.reps, 1))
+        if repsHeldFor != next.id {
+            reps = Double(max(next.reps, 1))
+        }
     }
 }
 

@@ -204,27 +204,27 @@ enum LiftStore {
         }
     }
 
-    /// The one source of truth for unlogged sets (AC 64, Ben 2:16 pm): the
-    /// first set prefills at the target; every later set with the set just
-    /// logged this session. The current row, the rest bar's Next and the set
-    /// editor all read these values.
+    /// The one source of truth for unlogged sets. Weight: the first set at the
+    /// target, every later set at the weight just logged (Ben 2:16 pm). Reps on
+    /// set 2 and later: the same set number last time, or the last set of that
+    /// session when it was shorter. A rep count the user already changed is kept.
+    /// The current row, the rest bar's Next and the set editor all read these values.
     static func prefill(_ exercise: Exercise, in workout: Workout, globalUnit: WeightUnit, settingsBar: Double? = nil) {
         let u = exercise.unit(global: globalUnit)
         let beat = beatIt(for: exercise, excluding: workout, unit: u)
         let bar = exercise.resolvedBar(for: u, settingsBar: settingsBar)
         let start = exercise.startingWeight(for: u, settingsBar: settingsBar)
         let sets = workout.allSets.filter { $0.exercise === exercise && $0.kind != .warmup }.sorted { $0.order < $1.order }
-        var justLogged: SetTarget?
+        var logged: [SetTarget] = []
         for (i, s) in sets.enumerated() {
             if s.isDone {
                 if s.unit.isPlates == u.isPlates {
-                    justLogged = SetTarget(weight: UnitMath.convertLoadable(s.weight, from: s.unit, to: u, step: exercise.step(for: u)), reps: s.reps)
+                    logged.append(SetTarget(weight: UnitMath.convertLoadable(s.weight, from: s.unit, to: u, step: exercise.step(for: u)), reps: s.reps))
                 }
                 continue
             }
-            let lastTime = i < beat.last.count ? beat.last[i] : beat.last.last
-            let v = Target.prefill(justLogged: justLogged, target: beat.target, lastTime: lastTime)
-                ?? SetTarget(weight: start, reps: exercise.repGoal)
+            let edited: Int? = s.repsEdited ? s.reps : nil
+            let v = Prefill.next(loggedThisSession: logged, target: beat.target, lastSets: beat.last, repGoal: exercise.repGoal, startingWeight: start, setIndex: i, editedReps: edited)
             s.weight = BarWeight.floor(v.weight, bar: bar, usesPlates: exercise.equipment.usesPlates)
             s.unit = u
             s.reps = v.reps
@@ -262,6 +262,8 @@ enum LiftStore {
     static func addExercise(_ exercise: Exercise, to workout: Workout, globalUnit: WeightUnit, restDefault: Int, context: ModelContext, settingsBar: Double? = nil) {
         if workout.allSets.contains(where: { $0.exercise === exercise }) {
             _ = addSet(to: exercise, in: workout, context: context)
+            prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
+            _ = save(context)
             return
         }
         let order = (workout.allSets.map(\.exerciseOrder).max() ?? -1) + 1
@@ -300,11 +302,11 @@ enum LiftStore {
     struct RemovedSet {
         let id: UUID, order: Int, exerciseOrder: Int, kind: SetKind, weight: Double, unit: WeightUnit
         let reps: Int, isDone: Bool, doneAt: Date?, note: String, source: String
-        let repMin: Int, repMax: Int, rest: Int
+        let repMin: Int, repMax: Int, rest: Int, repsEdited: Bool
         init(_ s: SetEntry) {
             id = s.id; order = s.order; exerciseOrder = s.exerciseOrder; kind = s.kind; weight = s.weight; unit = s.unit
             reps = s.reps; isDone = s.isDone; doneAt = s.doneAt; note = s.note; source = s.source
-            repMin = s.repMin; repMax = s.repMax; rest = s.restSeconds
+            repMin = s.repMin; repMax = s.repMax; rest = s.restSeconds; repsEdited = s.repsEdited
         }
 
         func makeEntry(exercise: Exercise) -> SetEntry {
@@ -317,6 +319,7 @@ enum LiftStore {
             s.repMin = repMin
             s.repMax = repMax
             s.restSeconds = rest
+            s.repsEdited = repsEdited
             return s
         }
     }

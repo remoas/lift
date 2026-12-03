@@ -55,9 +55,10 @@ public enum Target {
         topSet(lastSets).map { next(after: $0, repGoal: repGoal, step: step, bodyweight: bodyweight, assisted: assisted) }
     }
 
-    /// Prefill for an unlogged set (Ben, 2:16 pm: "Prefill the next set with
+    /// Weight seed for an unlogged set (Ben, 2:16 pm: "Prefill the next set with
     /// what I just did"): the set just logged this session if there is one;
     /// otherwise (the first set) the target; first time ever, last time's set or nil.
+    /// Editors take reps for set 2+ from `Prefill.next`, not from this pair.
     public static func prefill(justLogged: SetTarget?, target: SetTarget?, lastTime: SetTarget? = nil) -> SetTarget? {
         justLogged ?? target ?? lastTime
     }

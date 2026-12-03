@@ -48,7 +48,7 @@ enum LiveBridge {
                             bodyweight: ex.loadKind == .bodyweight, repGoal: ex.repGoal,
                             restSeconds: ex.restSec ?? restDefault, last: beat.last, lastDate: beat.lastDate,
                             sets: sets.map { LiveSet(id: $0.id, weight: $0.weight, unit: $0.unit, reps: $0.reps, kind: $0.kind,
-                                                     isDone: $0.isDone, doneAt: $0.doneAt, source: $0.source) },
+                                                     isDone: $0.isDone, doneAt: $0.doneAt, source: $0.source, repsEdited: $0.repsEdited) },
                             equipment: ex.equipment, records: RecordFront.front(earlier),
                             barWeight: ex.resolvedBar(for: unit, settingsBar: settingsBar), barUnit: unit)
     }
@@ -107,6 +107,7 @@ enum LiveBridge {
             entry.weight = s.weight
             entry.unit = s.unit
             entry.reps = s.reps
+            entry.repsEdited = s.repsEdited
             entry.kind = s.kind
             entry.isDone = true
             entry.doneAt = s.doneAt ?? env.sentAt

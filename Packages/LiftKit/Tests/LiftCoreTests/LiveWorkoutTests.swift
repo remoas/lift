@@ -22,12 +22,13 @@ final class LiveWorkoutTests: XCTestCase {
         XCTAssertEqual(bench(last: [.init(weight: 100, reps: 10)]).target, SetTarget(weight: 105, reps: 8))
     }
 
-    func testLogHitsTargetAndPrefillFollowsLastLogged() {
+    func testLogHitsTargetAndNextSetTakesLastTimeReps() {
         var w = LiveWorkout(exercises: [bench()])
         let ex = w.exercises[0]
         LiveReducer.apply(.logSet(exerciseID: ex.id, set: LiveSet(weight: 185, unit: .lb, reps: 9)), to: &w, now: t0)
         XCTAssertTrue(w.exercises[0].targetHit)
-        XCTAssertEqual(w.exercises[0].prefill, SetTarget(weight: 185, reps: 9))
+        // Weight stays the 185 just logged. Reps are last time's set 2 (7), not the 9 just logged.
+        XCTAssertEqual(w.exercises[0].prefill, SetTarget(weight: 185, reps: 7))
         XCTAssertEqual(w.startedAt, t0, "clock starts at the first logged set")
         XCTAssertEqual(w.targetsBeaten.beaten, 1)
         XCTAssertEqual(w.targetsBeaten.of, 1)
@@ -231,24 +232,64 @@ final class RestTimerTests: XCTestCase {
 }
 
 final class PrefillAndCountableTests: XCTestCase {
-    func testFirstSetAtTargetLaterSetsFollowTheLastLogged() {
-        let last = [SetTarget(weight: 185, reps: 8)]
+    func testFirstSetAtTargetLaterSetsTakeLastTimeReps() {
+        let last = [SetTarget(weight: 185, reps: 8), SetTarget(weight: 175, reps: 6)]
         let t = SetTarget(weight: 185, reps: 9)
         XCTAssertEqual(Prefill.next(loggedThisSession: [], target: t, lastSets: last, repGoal: 10), t)
-        let logged = [SetTarget(weight: 185, reps: 7)]
-        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: t, lastSets: last, repGoal: 10), logged[0], "below target: still the set just logged")
+        let logged = [SetTarget(weight: 180, reps: 7)]
+        // Set 2: weight is what was just logged; reps are last time's set 2.
+        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: t, lastSets: last, repGoal: 10, setIndex: 1), SetTarget(weight: 180, reps: 6))
         XCTAssertEqual(Prefill.next(loggedThisSession: [], target: nil, lastSets: [], repGoal: 12), SetTarget(weight: 0, reps: 12))
     }
 
+    /// Same set number, a shorter last session, no history, and a rep count the user already changed.
+    func testLaterSetRepsFollowLastTimeUnlessEdited() {
+        let last = [SetTarget(weight: 185, reps: 8), SetTarget(weight: 185, reps: 7), SetTarget(weight: 175, reps: 6)]
+        let target = SetTarget(weight: 185, reps: 9)
+        let logged = [SetTarget(weight: 190, reps: 5)]
+        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: 10, setIndex: 1), SetTarget(weight: 190, reps: 7), "set 2 uses last time's set 2")
+        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: 10, setIndex: 2), SetTarget(weight: 190, reps: 6), "set 3 uses last time's set 3")
+        // Last time stopped at set 3. Set 5 still takes that final set's reps. Weight stays what was just logged.
+        let further = [SetTarget(weight: 190, reps: 5), SetTarget(weight: 185, reps: 4)]
+        XCTAssertEqual(Prefill.next(loggedThisSession: further, target: target, lastSets: last, repGoal: 10, setIndex: 4), SetTarget(weight: 185, reps: 6))
+        // Never done: later sets still copy the set just logged, and a first set with no target uses the rep goal.
+        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: nil, lastSets: [], repGoal: 10, setIndex: 2), SetTarget(weight: 190, reps: 5))
+        XCTAssertEqual(Prefill.next(loggedThisSession: [], target: nil, lastSets: [], repGoal: 12, setIndex: 3), SetTarget(weight: 0, reps: 12))
+        // A rep count already entered this session is not replaced. Weight still follows the set just logged.
+        XCTAssertEqual(Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: 10, setIndex: 1, editedReps: 4), SetTarget(weight: 190, reps: 4))
+    }
+
     func testWatchNextSetKeepsThePhoneRowIDAndBeatItStaysOnTarget() {
-        let open = LiveSet(weight: 185, unit: .lb, reps: 8, source: "phone")
+        let open = LiveSet(weight: 135, unit: .lb, reps: 3, source: "phone")
         var ex = LiveExercise(id: UUID(), name: "Bench Press", unit: .lb, last: [.init(weight: 185, reps: 8)], sets: [open])
         XCTAssertEqual(ex.nextSet.id, open.id)
         XCTAssertEqual(ex.nextSet.reps, 9, "first set prefills at the target")
-        ex.sets.insert(LiveSet(weight: 185, unit: .lb, reps: 7, isDone: true, doneAt: Date()), at: 0)
-        XCTAssertEqual(ex.nextSet.reps, 7)
+        XCTAssertEqual(ex.nextSet.weight, 185)
+        ex.sets.insert(LiveSet(weight: 190, unit: .lb, reps: 7, isDone: true, doneAt: Date()), at: 0)
+        XCTAssertEqual(ex.nextSet.reps, 8, "last time had one set, so set 2 uses it")
+        XCTAssertEqual(ex.nextSet.weight, 190, "weight stays what was just logged")
         XCTAssertEqual(ex.target, SetTarget(weight: 185, reps: 9))
         XCTAssertFalse(ex.targetHit)
+    }
+
+    func testEditedRepsOnTheOpenSetAreKept() {
+        var ex = LiveExercise(id: UUID(), name: "Bench Press", unit: .lb, last: [.init(weight: 185, reps: 8), .init(weight: 185, reps: 7)])
+        ex.sets = [
+            LiveSet(weight: 185, unit: .lb, reps: 9, isDone: true, doneAt: Date()),
+            LiveSet(weight: 100, unit: .lb, reps: 4, repsEdited: true),
+        ]
+        XCTAssertEqual(ex.prefill, SetTarget(weight: 185, reps: 4))
+        XCTAssertEqual(ex.nextSet.reps, 4)
+        XCTAssertTrue(ex.nextSet.repsEdited)
+    }
+
+    func testLiveSetWithoutRepsEditedDecodesAsNotEdited() {
+        let id = UUID()
+        let json = #"{"id":"\#(id.uuidString)","weight":185,"unit":"lb","reps":8,"kind":"working","isDone":false,"source":"phone"}"#
+        let set = LiveCoding.decode(LiveSet.self, from: Data(json.utf8))
+        XCTAssertEqual(set?.reps, 8)
+        XCTAssertEqual(set?.repsEdited, false)
+        XCTAssertEqual(set?.id, id)
     }
 
     func testCountableFamilies() {

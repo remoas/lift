@@ -17,10 +17,44 @@ public struct LiveSet: Codable, Hashable, Sendable, Identifiable {
     public var doneAt: Date?
     /// "phone" or "watch".
     public var source: String
+    /// The user changed these reps in this session. Prefill must not replace them.
+    public var repsEdited: Bool
 
-    public init(id: UUID = UUID(), weight: Double, unit: WeightUnit, reps: Int, kind: SetKind = .working, isDone: Bool = false, doneAt: Date? = nil, source: String = "watch") {
+    public init(id: UUID = UUID(), weight: Double, unit: WeightUnit, reps: Int, kind: SetKind = .working, isDone: Bool = false, doneAt: Date? = nil, source: String = "watch", repsEdited: Bool = false) {
         self.id = id; self.weight = weight; self.unit = unit; self.reps = reps
         self.kind = kind; self.isDone = isDone; self.doneAt = doneAt; self.source = source
+        self.repsEdited = repsEdited
+    }
+
+    /// Missing `repsEdited` (a watch snapshot saved before this field) means not edited.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        weight = try c.decode(Double.self, forKey: .weight)
+        unit = try c.decode(WeightUnit.self, forKey: .unit)
+        reps = try c.decode(Int.self, forKey: .reps)
+        kind = try c.decodeIfPresent(SetKind.self, forKey: .kind) ?? .working
+        isDone = try c.decodeIfPresent(Bool.self, forKey: .isDone) ?? false
+        doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "watch"
+        repsEdited = try c.decodeIfPresent(Bool.self, forKey: .repsEdited) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(weight, forKey: .weight)
+        try c.encode(unit, forKey: .unit)
+        try c.encode(reps, forKey: .reps)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(isDone, forKey: .isDone)
+        try c.encodeIfPresent(doneAt, forKey: .doneAt)
+        try c.encode(source, forKey: .source)
+        try c.encode(repsEdited, forKey: .repsEdited)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, weight, unit, reps, kind, isDone, doneAt, source, repsEdited
     }
 }
 
@@ -94,9 +128,14 @@ public struct LiveExercise: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var prefill: SetTarget {
-        let logged = doneSets.filter { $0.kind != .warmup }.map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
+        let working = sets.filter { $0.kind != .warmup }
+        let logged = working.filter(\.isDone).map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
+        let index = working.firstIndex(where: { !$0.isDone }) ?? working.count
+        let open = index < working.count ? working[index] : nil
+        let edited: Int? = open?.repsEdited == true ? open?.reps : nil
         return Prefill.next(loggedThisSession: logged, target: target, lastSets: last, repGoal: repGoal,
-                            startingWeight: BarWeight.startingWeight(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit))
+                            startingWeight: BarWeight.startingWeight(equipment: equipment, unit: unit, chosen: barWeight, chosenUnit: barUnit),
+                            setIndex: index, editedReps: edited)
     }
 
     /// Records a candidate set would beat (empty the first session, like the phone).
@@ -333,16 +372,32 @@ public enum RecordFront {
 
 // MARK: Prefill (one rule for the phone and the watch)
 
-/// Ben, 2:16pm 26 Nov: the first set of an exercise prefills at the target;
-/// every later set prefills with the set just logged this session. The Beat
-/// it line keeps showing the target until a set beats it.
+/// Weight follows Ben, 2:16pm 26 Nov: the first set of an exercise prefills at
+/// the target, and every later set keeps the weight just logged this session.
+/// Reps on set 2 and later come from that same set number last time (or the
+/// last set of that session, when it was shorter). No history keeps the
+/// 2:16pm reps. `editedReps` is left as the user set them. Beat it stays the target.
 public enum Prefill {
-    public static func next(loggedThisSession: [SetTarget], target: SetTarget?, lastSets: [SetTarget], repGoal: Int, startingWeight: Double = 0) -> SetTarget {
-        // The shared rule (Target.prefill, also behind LiftStore.prefill on the phone).
-        // First time on a bar starts at the bar, never below it; anything else stays 0 until typed.
-        let seed = Target.prefill(justLogged: loggedThisSession.last, target: target, lastTime: lastSets.first)
+    public static func next(loggedThisSession: [SetTarget], target: SetTarget?, lastSets: [SetTarget], repGoal: Int, startingWeight: Double = 0, setIndex: Int = 0, editedReps: Int? = nil) -> SetTarget {
+        // Weight seed. `lastTime` only applies when nothing is logged this session
+        // and there is no target (a last session of 0-rep sets). Same set number,
+        // else the final set, matching the phone's previous fallback.
+        let lastTime = setIndex >= 0 && setIndex < lastSets.count ? lastSets[setIndex] : lastSets.last
+        let seed = Target.prefill(justLogged: loggedThisSession.last, target: target, lastTime: lastTime)
             ?? SetTarget(weight: startingWeight, reps: repGoal)
-        return SetTarget(weight: max(seed.weight, startingWeight), reps: seed.reps)
+        // First time on a bar starts at the bar, never below it; anything else stays 0 until typed.
+        let weight = max(seed.weight, startingWeight)
+        let reps = editedReps ?? repsFromLastTime(setIndex: setIndex, lastSets: lastSets) ?? seed.reps
+        return SetTarget(weight: weight, reps: reps)
+    }
+
+    /// Reps of the same set number last time, or of the final set when last time
+    /// was shorter. Nil for set 1 and for an exercise with no history: those keep
+    /// the weight seed's reps (the target, the set just logged, or the rep goal).
+    static func repsFromLastTime(setIndex: Int, lastSets: [SetTarget]) -> Int? {
+        guard setIndex > 0, !lastSets.isEmpty else { return nil }
+        if setIndex < lastSets.count { return lastSets[setIndex].reps }
+        return lastSets[lastSets.count - 1].reps
     }
 }
 
