@@ -2,25 +2,28 @@ import SwiftUI
 import SwiftData
 import LiftCore
 
-/// Log, nothing added yet (redesign v2 AC 143, frame 01): the date, a week strip,
-/// one line about the last session, **Add exercise** (the only Ember fill) and up
-/// to four recent lifts with their Beat target and a neutral + that adds the lift
-/// to today. No routine names, rotation or "Next up".
+/// Log, nothing in progress (redesign v2 AC 143, frame 01): the date, a week strip,
+/// today's logged exercises when a workout is already finished, otherwise one line
+/// about the last session, **Add exercise** (the only Ember fill) and up to four
+/// recent lifts. A trained day opens that workout. No routine names or "Next up".
 struct LogHome: View {
     let session: WorkoutSession
     var onAdd: () -> Void
+    var onOpenWorkout: (Workout) -> Void
 
     @Environment(AppSettings.self) private var settings
     @Environment(CloudSyncMonitor.self) private var cloud
     @Query(filter: #Predicate<Workout> { $0.endedAt != nil }, sort: \Workout.startedAt, order: .reverse)
     private var finished: [Workout]
+    /// More than one finished workout on a tapped day.
+    @State private var choosing: DayWorkouts?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s5) {
             Text(Date().formatted(.dateTime.day().month(.wide)))
                 .font(.subheadline.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
                 .padding(.top, -Theme.Spacing.s3)
-            WeekStrip(entries: finished.prefix(14).map { HistoryCalendar.Entry($0) })
+            WeekStrip(entries: weekEntries, onSelectDay: { openDay($0) })
             if cloud.isRestoring {
                 restoringCard
             } else if cloud.restoreFailed {
@@ -30,7 +33,9 @@ struct LogHome: View {
                     Button("Try again") { cloud.retry() }.buttonStyle(TextActionStyle())
                 }
             }
-            if let last = finished.first {
+            if !todayWorkouts.isEmpty {
+                todaySection
+            } else if let last = finished.first {
                 let minutes = Int(((last.endedAt ?? last.startedAt).timeIntervalSince(last.startedAt) / 60).rounded())
                 Text(HistoryCalendar.lastSession(last.startedAt, minutes: minutes))
                     .font(.body).foregroundStyle(Theme.Colors.textSecondary)
@@ -57,6 +62,111 @@ struct LogHome: View {
         }
         .padding(.top, Theme.Spacing.s3)
         .task { await MediaStore.prefetch(exercises: recents) }
+        .sheet(item: $choosing) { day in
+            DayWorkoutsSheet(day: day)
+        }
+    }
+
+    /// Finished workouts that started on the local calendar day of `now`.
+    private var todayWorkouts: [Workout] {
+        let now = Date()
+        return finished
+            .filter { HistoryCalendar.isSameDay($0.startedAt, as: now) && !$0.groups.isEmpty }
+            .sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// This week's finished workouts, including one back-logged onto an earlier day.
+    private var weekEntries: [HistoryCalendar.Entry] {
+        let now = Date()
+        guard let start = HistoryCalendar.week(containing: now).first else { return [] }
+        let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? start
+        return finished
+            .filter { $0.startedAt >= start && $0.startedAt < end }
+            .map { HistoryCalendar.Entry($0) }
+    }
+
+    private func openDay(_ day: Date) {
+        let matches = finished
+            .filter { HistoryCalendar.isSameDay($0.startedAt, as: day) }
+            .sorted { $0.startedAt < $1.startedAt }
+        if matches.count == 1, let only = matches.first {
+            onOpenWorkout(only)
+        } else if !matches.isEmpty {
+            choosing = DayWorkouts(date: day, workouts: matches)
+        }
+    }
+
+    private var todaySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+            Text("Today").sectionLabel()
+            VStack(spacing: Theme.Spacing.s3) {
+                ForEach(todayWorkouts) { w in
+                    Button { onOpenWorkout(w) } label: { todayCard(w) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows this workout")
+                }
+            }
+        }
+    }
+
+    private func todayCard(_ w: Workout) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(todayCaption(w))
+                    .font(Theme.Fonts.secondary)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                Spacer(minLength: Theme.Spacing.s2)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            ForEach(Array(w.groups.enumerated()), id: \.offset) { index, g in
+                if index > 0 { Divider().overlay(Theme.Colors.separator) }
+                exerciseBlock(g)
+            }
+        }
+        .padding(Theme.Spacing.s4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+
+    private func exerciseBlock(_ g: (exercise: Exercise, sets: [SetEntry])) -> some View {
+        let done = g.sets.filter(\.isDone)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+            HStack(alignment: .center, spacing: Theme.Spacing.s3) {
+                ExerciseThumb(mediaRef: g.exercise.mediaRef, primary: g.exercise.primaryMuscles, side: Theme.Size.thumbSmall)
+                Text(g.exercise.name)
+                    .font(.headline)
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            if !done.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(done, id: \.id) { s in
+                        Text(setLine(s))
+                            .font(Theme.Fonts.secondary)
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(.leading, Theme.Size.thumbSmall + Theme.Spacing.s3)
+            }
+        }
+    }
+
+    private func setLine(_ s: SetEntry) -> String {
+        let pair = LoadText.pair(weight: s.weight, unit: s.unit, reps: s.reps, kind: s.exercise?.loadKind ?? .loaded)
+        guard s.kind != .working else { return pair }
+        return "\(pair) · \(s.kind.label)"
+    }
+
+    private func todayCaption(_ w: Workout) -> String {
+        let minutes = max(0, Int(((w.endedAt ?? w.startedAt).timeIntervalSince(w.startedAt) / 60).rounded()))
+        let sets = w.doneSets.filter { $0.kind != .warmup }.count
+        return "\(minutes) min · \(sets) set\(sets == 1 ? "" : "s")"
     }
 
     /// AC 155: no sync total (CloudKit never reports one), only a locally known count.
@@ -117,5 +227,44 @@ struct LogHome: View {
             .accessibilityLabel("Add \(ex.name) to today")
         }
         .padding(.vertical, Theme.Spacing.s2)
+    }
+}
+
+/// Two or more finished workouts on one day, so a tap has to choose.
+private struct DayWorkouts: Identifiable {
+    let date: Date
+    let workouts: [Workout]
+    var id: Date { Calendar.current.startOfDay(for: date) }
+}
+
+/// Pick one workout, then the same detail History pushes.
+private struct DayWorkoutsSheet: View {
+    let day: DayWorkouts
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(day.workouts) { w in
+                    NavigationLink(value: w) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(HistoryView.rowTitle(w))
+                                .font(.body)
+                                .foregroundStyle(Theme.Colors.textPrimary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(w.startedAt.formatted(date: .omitted, time: .shortened))
+                                .font(Theme.Fonts.secondary)
+                                .foregroundStyle(Theme.Colors.textSecondary)
+                        }
+                        .frame(minHeight: Theme.Size.groupedRow, alignment: .leading)
+                    }
+                }
+            }
+            .navigationTitle(day.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: Workout.self) { WorkoutDetailView(workout: $0) }
+        }
+        .presentationDragIndicator(.visible)
+        .presentationDetents([.medium, .large])
     }
 }

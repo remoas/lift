@@ -92,6 +92,63 @@ public enum HistoryCalendar {
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
     }
 
+    /// Midnight at the start of the local month containing `date`.
+    public static func startOfMonth(_ date: Date, calendar base: Calendar = .current) -> Date {
+        let cal = calendar(base)
+        let parts = cal.dateComponents([.year, .month], from: date)
+        return cal.date(from: parts) ?? cal.startOfDay(for: date)
+    }
+
+    /// Months the History calendar can show. `latest` is the month of `now`
+    /// (never a future month). `earliest` is the month of the oldest workout,
+    /// or `latest` when nothing is older than that. A workout counts in the
+    /// month of its start, in this calendar's time zone.
+    public struct MonthBounds: Equatable, Sendable {
+        public var earliest: Date
+        public var latest: Date
+    }
+
+    public static func monthBounds(entries: [Entry], now: Date = Date(), calendar base: Calendar = .current) -> MonthBounds {
+        let latest = startOfMonth(now, calendar: base)
+        let earliestEntry = entries.map(\.start).min().map { startOfMonth($0, calendar: base) } ?? latest
+        return MonthBounds(earliest: min(earliestEntry, latest), latest: latest)
+    }
+
+    /// `month` moved by `delta` months, clamped to `bounds`. Stepping starts from
+    /// the 1st, so a 31st never skips a short month.
+    public static func stepping(_ month: Date, by delta: Int, within bounds: MonthBounds, calendar base: Calendar = .current) -> Date {
+        let cal = calendar(base)
+        let current = startOfMonth(month, calendar: cal)
+        let shifted = cal.date(byAdding: .month, value: delta, to: current).map { startOfMonth($0, calendar: cal) } ?? current
+        if shifted < bounds.earliest { return bounds.earliest }
+        if shifted > bounds.latest { return bounds.latest }
+        return shifted
+    }
+
+    public static func canStepBack(from month: Date, within bounds: MonthBounds, calendar base: Calendar = .current) -> Bool {
+        startOfMonth(month, calendar: base) > bounds.earliest
+    }
+
+    public static func canStepForward(from month: Date, within bounds: MonthBounds, calendar base: Calendar = .current) -> Bool {
+        startOfMonth(month, calendar: base) < bounds.latest
+    }
+
+    /// Same local calendar day. A session that starts at 23:30 belongs to that
+    /// day, not the next one, including across a daylight-saving fallback.
+    public static func isSameDay(_ date: Date, as other: Date, calendar base: Calendar = .current) -> Bool {
+        calendar(base).isDate(date, inSameDayAs: other)
+    }
+
+    /// Entries whose start falls on `day`'s local calendar day, in input order.
+    public static func entries(on day: Date, from entries: [Entry], calendar base: Calendar = .current) -> [Entry] {
+        entries.filter { isSameDay($0.start, as: day, calendar: base) }
+    }
+
+    /// True when at least one entry started on `day` (local calendar).
+    public static func hasWorkout(on day: Date, in entries: [Entry], calendar base: Calendar = .current) -> Bool {
+        !self.entries(on: day, from: entries, calendar: base).isEmpty
+    }
+
     /// "Last trained Thursday, 48 min." The weekday within the last 6 days, else the date.
     public static func lastSession(_ start: Date, minutes: Int, now: Date = Date(), calendar base: Calendar = .current) -> String {
         let cal = calendar(base)

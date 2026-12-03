@@ -23,6 +23,8 @@ struct ActiveWorkoutView: View {
     @State private var picker: ExercisePicker.Mode?
     @State private var showEditToday = false
     @State private var detail: Exercise?
+    /// A finished workout opened from the week strip or Today's card.
+    @State private var openedWorkout: Workout?
     // PR banner morph state (§8.5): shown copy, its set, and whether it has landed.
     @State private var shownBanner: PRBannerContent?
     @State private var shownSetID: UUID?
@@ -48,6 +50,7 @@ struct ActiveWorkoutView: View {
             .navigationBarTitleDisplayMode(axInlineTitle ? .inline : .large)
             .toolbar { toolbar }
             .navigationDestination(item: $detail) { ExerciseDetailView(exercise: $0).liftZoomDestination(.exercise($0.id)) }
+            .navigationDestination(item: $openedWorkout) { WorkoutDetailView(workout: $0) }
         }
         .sheet(item: $restFor) { ex in
             RestPickerSheet(exercise: ex, current: ex.restSec ?? settings.workingRestSeconds) { session?.setRest(for: ex, seconds: $0) }
@@ -136,7 +139,7 @@ struct ActiveWorkoutView: View {
                                 .padding(.top, Theme.Spacing.s3)
                         } else {
                             // Redesign v2 AC 143: week strip, last session, recents.
-                            LogHome(session: session, onAdd: { picker = .add })
+                            LogHome(session: session, onAdd: { picker = .add }, onOpenWorkout: { openedWorkout = $0 })
                         }
                     }
                     .listRowSeparator(.hidden)
