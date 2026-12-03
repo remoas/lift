@@ -3,15 +3,14 @@ import Foundation
 /// How a set's load is shown (design/delta-live-activity-bodyweight.md §2).
 /// Assisted is detected from the library id, name or variant, and wins over
 /// equipment so a band-assisted pull-up is "BW −", not "BW +".
+/// Which movements count as bodyweight is `DefaultLoad`.
 public enum LoadKind: String, Codable, Hashable, Sendable {
     case loaded
     case bodyweight
     case assisted
 
     public static func resolve(equipment: Equipment, id: String = "", name: String = "", variant: String = "") -> LoadKind {
-        if LoadText.isAssisted(id: id, name: name, variant: variant) { return .assisted }
-        if equipment == .bodyweight || equipment == .band { return .bodyweight }
-        return .loaded
+        DefaultLoad.kind(equipment: equipment, id: id, name: name, variant: variant)
     }
 }
 

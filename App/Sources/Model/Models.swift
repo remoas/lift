@@ -233,8 +233,13 @@ final class SetEntry {
         return LoggedSet(snapshot: snapshot, exerciseID: ex.id, isDone: isDone, source: source)
     }
 
-    /// No weight entered yet (first time on this exercise).
-    var needsWeight: Bool { weight <= 0 && !(exercise?.equipment.allowsZeroWeight ?? false) }
+    /// No weight entered yet on a loaded exercise. Bodyweight and assisted
+    /// sets can be logged at 0; a loaded one stays "Add weight" until typed.
+    var needsWeight: Bool {
+        guard weight <= 0 else { return false }
+        guard let exercise else { return true }
+        return exercise.loadKind == .loaded
+    }
 }
 
 enum LiftSchema {
