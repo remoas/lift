@@ -190,10 +190,15 @@ struct CoachView: View {
 
     private func emptyState(_ chat: CoachChat) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
-            Text("Fewer sets that count, heavy and clean.\nAsk about your lifts.")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Theme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                Text("Fewer sets that count.")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                Text("Heavy, clean and safe. Ask about your lifts.")
+                    .font(Theme.Fonts.body)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
                 ForEach(data.history.suggestions, id: \.self) { suggestion in
                     Button { chat.send(suggestion) } label: {
