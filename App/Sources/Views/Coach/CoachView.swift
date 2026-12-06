@@ -1,0 +1,312 @@
+import SwiftUI
+import SwiftData
+import Observation
+import LiftCore
+
+/// One conversation with Coach. Messages live in memory only; nothing is
+/// saved or sent anywhere.
+@Observable
+@MainActor
+final class CoachChat {
+    struct Message: Identifiable, Equatable {
+        enum Role { case user, coach }
+        enum State { case done, pending, streaming, failed }
+        let id = UUID()
+        let role: Role
+        var text: String
+        var state: State = .done
+        /// The fixed doctor or physio reply (never from the model).
+        var isReferral = false
+        /// The question a failed reply can retry.
+        var prompt: String? = nil
+    }
+
+    private(set) var messages: [Message] = []
+    var draft = ""
+    private(set) var isResponding = false
+    private let responder: CoachResponder
+    private let refresh: () -> Void
+    private var task: Task<Void, Never>?
+
+    init(responder: CoachResponder, refresh: @escaping () -> Void) {
+        self.responder = responder
+        self.refresh = refresh
+    }
+
+    func prewarm() { responder.prewarm() }
+
+    func send(_ raw: String? = nil) {
+        let text = (raw ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isResponding else { return }
+        if raw == nil { draft = "" }
+        messages.append(Message(role: .user, text: text))
+        // Pain, injury and warning signs never reach the model.
+        let verdict = CoachSafety.check(text)
+        if let fixed = CoachSafety.reply(for: verdict) {
+            messages.append(Message(role: .coach, text: fixed, isReferral: true))
+            return
+        }
+        ask(text)
+    }
+
+    func retry(_ message: Message) {
+        guard let prompt = message.prompt, !isResponding, let i = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        messages.remove(at: i)
+        ask(prompt)
+    }
+
+    /// Clears the screen and the model's memory; returns an Undo.
+    func clear() -> () -> Void {
+        task?.cancel()
+        isResponding = false
+        let old = messages
+        let restore = responder.reset()
+        messages = []
+        return { [weak self] in
+            restore()
+            self?.messages = old
+        }
+    }
+
+    private func ask(_ prompt: String) {
+        refresh()
+        let reply = Message(role: .coach, text: "", state: .pending, prompt: prompt)
+        let id = reply.id
+        messages.append(reply)
+        isResponding = true
+        task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                for try await text in self.responder.respond(to: prompt) {
+                    if Task.isCancelled { return }
+                    // The model's own words get the same rule as the question.
+                    if let fixed = CoachSafety.screenReply(text) {
+                        self.update(id) { $0.text = fixed; $0.state = .done; $0.isReferral = true }
+                        self.isResponding = false
+                        return
+                    }
+                    self.update(id) { $0.text = text; $0.state = .streaming }
+                }
+                self.update(id) {
+                    if $0.text.isEmpty { $0.text = "I couldn't answer that. Try asking another way."; $0.state = .failed } else { $0.state = .done }
+                }
+            } catch CoachFailure.declined {
+                self.update(id) { $0.text = "I can't help with that one. Ask me about your training."; $0.state = .done; $0.prompt = nil }
+            } catch {
+                if !Task.isCancelled { self.update(id) { $0.text = "I couldn't answer that."; $0.state = .failed } }
+            }
+            self.isResponding = false
+        }
+    }
+
+    private func update(_ id: UUID, _ change: (inout Message) -> Void) {
+        guard let i = messages.firstIndex(where: { $0.id == id }) else { return }
+        change(&messages[i])
+    }
+}
+
+/// The Coach tab: a plain chat over the user's own log.
+struct CoachView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(AppSettings.self) private var settings
+    @Environment(ToastCenter.self) private var toasts
+    @State private var chat: CoachChat?
+    @State private var data = CoachDataBox(CoachHistory(sets: [], unit: .lb))
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let chat { conversation(chat) } else { Theme.Colors.bgCanvas }
+            }
+            .background(Theme.Colors.bgCanvas.ignoresSafeArea())
+            .navigationTitle("Coach")
+            .toolbar {
+                if let chat, !chat.messages.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            let undo = chat.clear()
+                            toasts.show("Chat cleared", undo: undo)
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                        }
+                        .accessibilityLabel("New chat")
+                    }
+                }
+            }
+        }
+        .onAppear(perform: start)
+    }
+
+    private func start() {
+        guard chat == nil else { return }
+        reload()
+        guard let responder = CoachAvailability.makeResponder(data: data) else { return }
+        let chat = CoachChat(responder: responder, refresh: reload)
+        chat.prewarm()
+        self.chat = chat
+        #if DEBUG
+        switch Fixtures.requested {
+        case "co-02-example": chat.send(data.history.suggestions.first)
+        case "co-03-referral": chat.send("My shoulder hurts when I bench. What should I do?")
+        case "co-04-thinking": chat.send("Am I doing enough hard sets per week?")
+        default: break
+        }
+        #endif
+    }
+
+    private func reload() {
+        data.update(CoachDataBox.load(context, unit: settings.unit))
+    }
+
+    private func conversation(_ chat: CoachChat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Theme.Spacing.s4) {
+                    #if DEBUG
+                    if CoachExample.isRequested { exampleBanner }
+                    #endif
+                    if chat.messages.isEmpty {
+                        emptyState(chat)
+                    }
+                    ForEach(chat.messages) { message in
+                        MessageRow(message: message, onRetry: { chat.retry(message) })
+                            .id(message.id)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+                .screenMargins()
+                .padding(.vertical, Theme.Spacing.s4)
+                .animation(Theme.Motion.crossfade, value: chat.messages.count)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: chat.messages.last?.text) { _, _ in
+                guard let last = chat.messages.last else { return }
+                withAnimation(Theme.Motion.crossfade) { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+            .safeAreaInset(edge: .bottom) { composer(chat) }
+        }
+    }
+
+    private func emptyState(_ chat: CoachChat) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s4) {
+            Text("Fewer sets that count, heavy and clean.\nAsk about your lifts.")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                ForEach(data.history.suggestions, id: \.self) { suggestion in
+                    Button { chat.send(suggestion) } label: {
+                        Text(suggestion)
+                            .font(Theme.Fonts.body)
+                            .foregroundStyle(Theme.Colors.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Size.hit, alignment: .leading)
+                            .padding(.horizontal, Theme.Spacing.s4)
+                            .padding(.vertical, Theme.Spacing.s2)
+                            .background(Theme.Colors.bgRaised, in: .continuous(Theme.Radius.chip))
+                            .overlay(RoundedRectangle.smooth(Theme.Radius.chip).strokeBorder(Theme.Colors.cardStroke, lineWidth: Theme.Size.cardStroke))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, Theme.Spacing.s4)
+    }
+
+    #if DEBUG
+    private var exampleBanner: some View {
+        Text("Example replies for screenshots (mocked), not the on-device model. Numbers come from the fixture log.")
+            .font(Theme.Fonts.caption)
+            .foregroundStyle(Theme.Colors.textSecondary)
+            .padding(Theme.Spacing.s3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.Colors.bgSunken, in: .continuous(Theme.Radius.control))
+    }
+    #endif
+
+    private func composer(_ chat: CoachChat) -> some View {
+        let canSend = !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.isResponding
+        return HStack(alignment: .bottom, spacing: Theme.Spacing.s2) {
+            TextField("Ask Coach", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
+                .lineLimit(1...5)
+                .font(Theme.Fonts.body)
+                .focused($focused)
+                .submitLabel(.send)
+                .onSubmit { chat.send() }
+                .padding(.horizontal, Theme.Spacing.s4)
+                .padding(.vertical, Theme.Spacing.s3)
+                .background(Theme.Colors.bgSunken, in: .continuous(22))
+                .accessibilityIdentifier("coach.input")
+            Button { chat.send() } label: {
+                Image(systemName: "arrow.up")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(canSend ? Theme.Colors.onAccent : Theme.Colors.textTertiary)
+                    .frame(width: Theme.Size.hit, height: Theme.Size.hit)
+                    .background(canSend ? Theme.Colors.accent : Theme.Colors.bgSunken, in: Circle())
+            }
+            .disabled(!canSend)
+            .accessibilityLabel("Send")
+            .accessibilityIdentifier("coach.send")
+        }
+        .screenMargins()
+        .padding(.vertical, Theme.Spacing.s2)
+        .background(Theme.Colors.bgCanvas)
+    }
+}
+
+private struct MessageRow: View {
+    let message: CoachChat.Message
+    let onRetry: () -> Void
+
+    var body: some View {
+        switch message.role {
+        case .user:
+            HStack {
+                Spacer(minLength: Theme.Spacing.s8)
+                Text(message.text)
+                    .font(Theme.Fonts.bodyNumber)
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .padding(.horizontal, Theme.Spacing.s4)
+                    .padding(.vertical, Theme.Spacing.s3)
+                    .background(Theme.Colors.bgRaised2, in: .continuous(Theme.Radius.banner))
+            }
+        case .coach:
+            switch message.state {
+            case .pending:
+                VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                    SkeletonLine(widthFraction: 0.9)
+                    SkeletonLine(widthFraction: 0.75)
+                    SkeletonLine(widthFraction: 0.5)
+                }
+                .padding(.vertical, Theme.Spacing.s1)
+                .accessibilityLabel("Coach is answering")
+            case .failed:
+                HStack(spacing: Theme.Spacing.s3) {
+                    Text(message.text).font(Theme.Fonts.body).foregroundStyle(Theme.Colors.textSecondary)
+                    if message.prompt != nil {
+                        Button("Try again", action: onRetry).buttonStyle(TextActionStyle())
+                    }
+                }
+            case .done, .streaming:
+                VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                    if message.isReferral {
+                        Label("See a professional", systemImage: "cross.case")
+                            .font(Theme.Fonts.label)
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                    Text(Self.rendered(message.text))
+                        .font(Theme.Fonts.bodyNumber)
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    /// Bold and italics from the model's markdown; line breaks kept.
+    static func rendered(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+}
