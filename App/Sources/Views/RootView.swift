@@ -3,7 +3,8 @@ import SwiftData
 import LiftCore
 
 /// Three tabs: Log (today's workout, open from launch, no setup ever), Food
-/// (today's meals and protein, AC 124) and History.
+/// (today's meals and protein, AC 124) and History. A fourth tab, Coach,
+/// exists only where Apple's on-device model is ready; elsewhere it's absent.
 /// Finish → summary → Done → a fresh blank Log.
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
@@ -20,7 +21,10 @@ struct RootView: View {
     @Namespace private var liftNS
     private let dock = RestDock.shared
 
-    enum Tab: Hashable { case log, food, history }
+    /// Re-read on launch and each time the app comes forward (the model can finish downloading).
+    @State private var coachVisible = CoachAvailability.isVisible
+
+    enum Tab: Hashable { case log, food, history, coach }
 
     /// `workout`: DEBUG fixtures pass their own; otherwise the open log is found or made.
     init(initialTab: Tab = .log, workout: Workout? = nil) {
@@ -55,6 +59,13 @@ struct RootView: View {
                 .tint(Theme.Colors.accentText)
                 .tabItem { Label("History", systemImage: "clock.fill") }
                 .tag(Tab.history)
+            if coachVisible {
+                CoachView()
+                    .restDockInset()
+                    .tint(Theme.Colors.accentText)
+                    .tabItem { Label("Coach", systemImage: "bubble.left.and.text.bubble.right.fill") }
+                    .tag(Tab.coach)
+            }
         }
         // AC 139: the selected tab is an accentText tint (a tint, not a fill).
         .tint(Theme.Colors.accentText)
@@ -112,6 +123,8 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                coachVisible = CoachAvailability.isVisible
+                if !coachVisible, tab == .coach { tab = .log }
                 refreshLog()
                 TrainingWeekSync.publish(context: context)
                 TrainingWeekSync.refreshReminder(settings: settings, context: context)

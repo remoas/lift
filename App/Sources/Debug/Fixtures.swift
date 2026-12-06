@@ -21,12 +21,17 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + platesFrames + redesignFrames + equipmentFrames + FoodFixtures.frames
+    ] + platesFrames + redesignFrames + equipmentFrames + FoodFixtures.frames + coachFrames
 
     /// Per-exercise equipment (plate-loaded, pin-stack, fixed) and the same-day-type Finish comparison
     /// (scripts/equipment-screenshots.sh).
     static let equipmentFrames = ["eq01-equipment-picker", "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack",
                                   "eq05-finish-legs", "eq06-finish-first-of-type", "eq07-exercise-settings"]
+
+    /// Coach prototype (scripts/coach-screenshots.sh). co-00 uses the real
+    /// availability gate (no Coach tab on a simulator); the rest use the
+    /// mocked CoachExample and say so on screen. co-03 is the real safety guard.
+    static let coachFrames = ["co-00-hidden", "co-01-empty", "co-02-example", "co-03-referral", "co-04-thinking"]
 
     /// Build 8: stack Plates load mode (scripts/plates-screenshots.sh).
     static let platesFrames = ["p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large",
@@ -555,6 +560,7 @@ struct FixtureRoot: View {
             SettingsView(openAt: ["acknowledgements"])
 
         case _ where Fixtures.isPicker: ExercisePicker(mode: .add) { _ in }
+        case _ where CoachExample.isRequested: RootView(initialTab: .coach)
         default: RootView()
         }
     }

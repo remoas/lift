@@ -56,6 +56,10 @@ on:
         description: "Phase 9: the redesign frames on a small phone (SE / 16e) and with Increase Contrast"
         type: boolean
         default: false
+      coach:
+        description: "Coach prototype frames (co-00 real availability gate; co-01..04 mocked replies, labelled on screen)"
+        type: boolean
+        default: false
       redesign_frames:
         description: "Redesign frames to shoot, space-separated (empty = the phase 1-3 set plus AX3)"
         type: string
@@ -210,6 +214,11 @@ jobs:
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 15
         run: scripts/credit-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/redesign-v2/credit
+      - name: Coach screenshots
+        if: ${{ !cancelled() && inputs.coach && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: scripts/coach-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/coach
       - name: Screen recordings
         if: ${{ !cancelled() && inputs.recordings && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         run: scripts/recordings.sh screenshots-review/recordings review-logs/recordings.log
