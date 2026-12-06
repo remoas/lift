@@ -26,11 +26,13 @@ final class CoachChat {
     private(set) var isResponding = false
     private let responder: CoachResponder
     private let refresh: () -> Void
+    private let history: () -> CoachHistory
     private var task: Task<Void, Never>?
 
-    init(responder: CoachResponder, refresh: @escaping () -> Void) {
+    init(responder: CoachResponder, refresh: @escaping () -> Void, history: @escaping () -> CoachHistory) {
         self.responder = responder
         self.refresh = refresh
+        self.history = history
     }
 
     func prewarm() { responder.prewarm() }
@@ -70,30 +72,54 @@ final class CoachChat {
 
     private func ask(_ prompt: String) {
         refresh()
-        let reply = Message(role: .coach, text: "", state: .pending, prompt: prompt)
+        // Trend, bests, weekly volume and recent workouts: the app writes the
+        // numbers. The model may add one coaching sentence, which is dropped
+        // if it invents a figure that is not in those facts.
+        let facts = CoachComposer.facts(for: prompt, in: history())
+        let modelPrompt = facts.map { CoachComposer.coachingPrompt(question: prompt, facts: $0) } ?? prompt
+        let reply = Message(role: .coach, text: facts ?? "", state: facts == nil ? .pending : .streaming, prompt: prompt)
         let id = reply.id
         messages.append(reply)
         isResponding = true
         task = Task { [weak self] in
             guard let self else { return }
+            var latest = ""
             do {
-                for try await text in self.responder.respond(to: prompt) {
+                for try await text in self.responder.respond(to: modelPrompt) {
                     if Task.isCancelled { return }
-                    // The model's own words get the same rule as the question.
+                    latest = text
                     if let fixed = CoachSafety.screenReply(text) {
                         self.update(id) { $0.text = fixed; $0.state = .done; $0.isReferral = true }
                         self.isResponding = false
                         return
                     }
-                    self.update(id) { $0.text = text; $0.state = .streaming }
+                    if facts == nil {
+                        self.update(id) { $0.text = text; $0.state = .streaming }
+                    }
                 }
                 self.update(id) {
-                    if $0.text.isEmpty { $0.text = "I couldn't answer that. Try asking another way."; $0.state = .failed } else { $0.state = .done }
+                    if let facts {
+                        $0.text = CoachComposer.finish(facts: facts, coaching: latest)
+                        $0.state = .done
+                    } else if $0.text.isEmpty {
+                        $0.text = "I couldn't answer that. Try asking another way."; $0.state = .failed
+                    } else {
+                        $0.state = .done
+                    }
                 }
             } catch CoachFailure.declined {
-                self.update(id) { $0.text = "I can't help with that one. Ask me about your training."; $0.state = .done; $0.prompt = nil }
+                if let facts {
+                    self.update(id) { $0.text = CoachComposer.finish(facts: facts, coaching: ""); $0.state = .done }
+                } else {
+                    self.update(id) { $0.text = "I can't help with that one. Ask me about your training."; $0.state = .done; $0.prompt = nil }
+                }
             } catch {
-                if !Task.isCancelled { self.update(id) { $0.text = "I couldn't answer that."; $0.state = .failed } }
+                if Task.isCancelled { return }
+                if let facts {
+                    self.update(id) { $0.text = CoachComposer.finish(facts: facts, coaching: ""); $0.state = .done }
+                } else {
+                    self.update(id) { $0.text = "I couldn't answer that."; $0.state = .failed }
+                }
             }
             self.isResponding = false
         }
@@ -142,7 +168,7 @@ struct CoachView: View {
         guard chat == nil else { return }
         reload()
         guard let responder = CoachAvailability.makeResponder(data: data) else { return }
-        let chat = CoachChat(responder: responder, refresh: reload)
+        let chat = CoachChat(responder: responder, refresh: reload, history: { data.history })
         chat.prewarm()
         self.chat = chat
         #if DEBUG

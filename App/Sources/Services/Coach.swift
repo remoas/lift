@@ -95,8 +95,8 @@ enum CoachPrompt {
 
         Rules:
         - For anything about the user's own training, call a tool first and use only the numbers it returns. \
-        Never invent workouts, weights, reps or dates. If the log has nothing, say so.
-        - Weights are in \(unit.symbol).
+        Never invent, convert, round or restate workouts, weights, reps or dates. Quote sets as weight × reps, \
+        in the unit they were logged. Never present an estimated 1RM as a weight the user lifted. If the log has nothing, say so.
         - Answer in 2 to 5 short sentences or a few short bullets. Plain, direct, encouraging, no hype.
         - Never diagnose, treat or advise on pain, injury, illness or medication. Tell the user to see a \
         doctor or physiotherapist instead.
@@ -207,7 +207,7 @@ struct PersonalRecordsTool: Tool {
 @available(iOS 26, *)
 struct StrengthTrendTool: Tool {
     let name = "strengthTrend"
-    let description = "How one exercise's strength has changed: best estimated 1RM per session, the change, and whether it has stalled."
+    let description = "How one exercise's strength has changed: each session's top working set (weight × reps, as logged) and working volume, and whether the top set went up, down, or stayed flat."
     let data: CoachDataBox
 
     @Generable

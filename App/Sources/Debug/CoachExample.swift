@@ -19,14 +19,8 @@ final class CoachExample: CoachResponder {
     func reset() -> () -> Void { {} }
 
     func respond(to prompt: String) -> AsyncThrowingStream<String, Error> {
-        let h = data.history
-        let p = prompt.lowercased()
-        let exercise = h.resolve(prompt) ?? h.exerciseNames.first ?? "Bench Press"
-        let tool: String
-        if p.contains("best") || p.contains("pr") { tool = h.personalRecords(exercise) }
-        else if p.contains("sets") || p.contains("volume") { tool = h.trainingVolume(days: 21) }
-        else { tool = h.strengthTrend(exercise, weeks: 8) }
-        let text = tool + "\n\nKeep the top set heavy and clean, and add weight only when every rep looks like the first."
+        // Facts are composed by CoachChat; this only supplies a short coaching line.
+        let text = CoachComposer.defaultCoaching
         return AsyncThrowingStream { continuation in
             let task = Task {
                 if Self.holds { try? await Task.sleep(for: .seconds(600)) }
