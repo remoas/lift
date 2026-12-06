@@ -2,10 +2,10 @@ import SwiftUI
 import SwiftData
 import LiftCore
 
-/// Log, nothing in progress (redesign v2 AC 143, frame 01): the date, a week strip,
-/// today's logged exercises when a workout is already finished, otherwise one line
-/// about the last session, **Add exercise** (the only Ember fill) and up to four
-/// recent lifts. A trained day opens that workout. No routine names or "Next up".
+/// Log, nothing in progress (redesign v2 AC 143, frame 01): the date, a week strip
+/// once there is history, today's logged exercises when a workout is already finished,
+/// otherwise one line about the last session, **Add exercise** (the only Ember fill)
+/// and up to four recent lifts. A trained day opens that workout. No routine names or "Next up".
 struct LogHome: View {
     let session: WorkoutSession
     var onAdd: () -> Void
@@ -25,16 +25,20 @@ struct LogHome: View {
             Text(Date().formatted(.dateTime.day().month(.wide)))
                 .font(.subheadline.weight(.medium)).foregroundStyle(Theme.Colors.textSecondary)
                 .padding(.top, -Theme.Spacing.s3)
-            VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
-                WeekStrip(entries: weekEntries, onSelectDay: { openDay($0) })
-                Text(WeekConsistency.line(trainedDays: trainedThisWeek))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                if let quietLine {
-                    Text(quietLine)
-                        .font(.body.monospacedDigit())
+            // Squint QA (6 Dec): hide the week strip and "No days trained this week"
+            // when there is no history. Once anything has been logged, the strip stays.
+            if !finished.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s2) {
+                    WeekStrip(entries: weekEntries, onSelectDay: { openDay($0) })
+                    Text(WeekConsistency.line(trainedDays: trainedThisWeek))
+                        .font(.subheadline.monospacedDigit())
                         .foregroundStyle(Theme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let quietLine {
+                        Text(quietLine)
+                            .font(.body.monospacedDigit())
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if cloud.isRestoring {
@@ -45,6 +49,10 @@ struct LogHome: View {
                         .font(.body).foregroundStyle(Theme.Colors.textSecondary)
                     Button("Try again") { cloud.retry() }.buttonStyle(TextActionStyle())
                 }
+            }
+            if todayWorkouts.isEmpty {
+                // Squint fix L1: something real to look at in the first second (decorative clip).
+                LogHeroView(media: AmbientHero.media(recentMediaRefs: heroRefs))
             }
             if !todayWorkouts.isEmpty {
                 todaySection
@@ -80,6 +88,11 @@ struct LogHome: View {
         .sheet(item: $choosing) { day in
             DayWorkoutsSheet(day: day)
         }
+    }
+
+    /// Media of the lifts in the latest finished workouts, newest first (the hero's pick).
+    private var heroRefs: [String?] {
+        finished.prefix(12).flatMap { w in w.groups.map { $0.exercise.mediaRef } }
     }
 
     private var trainedThisWeek: Int {

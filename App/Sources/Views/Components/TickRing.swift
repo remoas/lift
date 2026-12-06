@@ -13,7 +13,7 @@ struct TickRing: View {
     private var fill: Color { Theme.Colors.textPrimary }
     private var stroke: Color {
         switch state {
-        case .current: return Theme.Colors.accent
+        case .current: return Theme.Colors.textPrimary
         case .upcoming: return Theme.Colors.controlStroke
         case .done: return Theme.Colors.textPrimary
         case .best: return Theme.Colors.textPrimary

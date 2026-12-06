@@ -248,6 +248,8 @@ enum ExerciseHeaderText {
 /// AVPlayerLayer without system controls (no route/volume UI).
 struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    /// nil = the clip framing rule (aspect-fit). The Log hero passes `.aspectFill` (decorative, no controls).
+    var gravity: ClipFraming.VideoGravity? = nil
     final class LayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
@@ -267,9 +269,108 @@ struct PlayerLayerView: UIViewRepresentable {
     }
     /// Bands outside the 16:9 frame are the canvas behind this view, not a black fill.
     private func applyGravity(_ layer: AVPlayerLayer) {
-        switch ClipFraming.videoGravity {
+        switch gravity ?? ClipFraming.videoGravity {
         case .aspectFit: layer.videoGravity = .resizeAspect
         case .aspectFill: layer.videoGravity = .resizeAspectFill
         }
+    }
+}
+
+/// Squint fix L1: the Log tab's first-second image. A muted, looping, video-only clip
+/// (3:2, `Theme.Radius.media`) above the empty-state sentence. Decorative: no controls,
+/// no gestures, hidden from VoiceOver. Bundled CC0 clips only (`AmbientHero`), so no
+/// network and no "Created with Grok" credit is needed. Reduce Motion or Low Power
+/// Mode rest on the End poster and never play. If the poster is missing, it becomes the app mark (fallback B).
+struct LogHeroView: View {
+    let media: ExerciseMedia
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var poster: UIImage?
+    @State private var loop: (player: AVQueuePlayer, looper: AVPlayerLooper)?
+    @State private var failed = false
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private var forcedReduceMotion: Bool {
+        #if DEBUG
+        return Fixtures.requested == "01j-log-empty-reduce-motion"
+        #else
+        return false
+        #endif
+    }
+    private var forcedFallback: Bool {
+        #if DEBUG
+        return Fixtures.requested == "01i-log-empty-fallback"
+        #else
+        return false
+        #endif
+    }
+    private var plays: Bool {
+        AmbientHero.playsClip(reduceMotion: reduceMotion || forcedReduceMotion, lowPower: lowPower)
+    }
+    /// 3:2; wider (3:1) at accessibility sizes so "Add exercise" stays on screen.
+    private var aspect: CGFloat { typeSize.isAccessibilitySize ? 3 : Theme.Size.mediaAspect }
+
+    var body: some View {
+        Group {
+            if failed || forcedFallback { appMark } else { hero }
+        }
+        .task(id: media) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            if !plays { loop?.player.pause() } else { loop?.player.play() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, plays { loop?.player.play() } else { loop?.player.pause() }
+        }
+        .onDisappear { loop?.player.pause() }
+        .onAppear { if plays { loop?.player.play() } }
+    }
+
+    private var hero: some View {
+        Color.clear
+            .aspectRatio(aspect, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                ZStack {
+                    Theme.Colors.bgSunken
+                    if let poster {
+                        Image(uiImage: poster).resizable().scaledToFill()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .transition(.opacity)
+                    }
+                    if plays, let loop {
+                        PlayerLayerView(player: loop.player, gravity: .aspectFill)
+                    }
+                }
+            }
+            .clipShape(.continuous(Theme.Radius.media))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Fallback B: the app mark at 64 pt above the sentence. No spinner, no blank gap.
+    private var appMark: some View {
+        Image("AppMark")
+            .resizable()
+            .frame(width: 64, height: 64)
+            .clipShape(.continuous(14))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func load() async {
+        poster = nil; loop = nil; failed = false
+        guard !forcedFallback else { return }
+        // The poster is bundled, so there is no network wait: a missing poster is the
+        // failure case and goes straight to the app mark (fallback B).
+        let image = await MediaStore.hero(for: media)
+        guard let image else { failed = true; return }
+        withAnimation(reduceMotion ? nil : Theme.Motion.crossfade) { poster = image }
+        guard plays, let made = await MediaStore.player(for: media) else { return }
+        loop = (made.player, made.looper)
+        made.player.play()
     }
 }
