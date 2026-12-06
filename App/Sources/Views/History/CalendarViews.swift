@@ -19,6 +19,9 @@ private struct DayCell: View {
     let isToday: Bool
     let isFuture: Bool
     var side: CGFloat = 36
+    /// Log week strip only: trained days are textPrimary fill with bgCanvas numerals.
+    /// The History month calendar leaves this false and keeps heat1–3.
+    var inkFill = false
 
     var body: some View {
         let day = Calendar.current.component(.day, from: date)
@@ -31,6 +34,7 @@ private struct DayCell: View {
     }
 
     private var fill: Color {
+        if inkFill { return Theme.Colors.textPrimary }
         switch level {
         case 1: return Theme.Colors.heat1
         case 2: return Theme.Colors.heat2
@@ -39,6 +43,7 @@ private struct DayCell: View {
     }
 
     private var ink: Color {
+        if inkFill, level > 0 { return Theme.Colors.bgCanvas }
         if level == 3 { return Theme.Colors.onAccent }
         if level > 0 { return Theme.Colors.textPrimary }
         return isFuture ? Theme.Colors.textTertiary : Theme.Colors.textSecondary
@@ -53,7 +58,8 @@ private func dayLabel(_ date: Date, _ day: HistoryCalendar.Day?) -> String {
     return parts.joined(separator: ", ")
 }
 
-/// Log blank (AC 143): Monday–Sunday, trained days heat3, today ringed.
+/// Log (AC 143 / squint QA): Monday–Sunday, trained days ink-filled with
+/// canvas-colored numerals, today ringed. History month cells stay heat1–3.
 /// A day with a workout is a button. A day without one is not.
 struct WeekStrip: View {
     let entries: [HistoryCalendar.Entry]
@@ -72,7 +78,7 @@ struct WeekStrip: View {
                     Text(date.formatted(.dateTime.weekday(.narrow)))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.Colors.textSecondary)
-                    DayCell(date: date, level: trained ? 3 : 0, isToday: cal.isDateInToday(date), isFuture: date > now)
+                    DayCell(date: date, level: trained ? 3 : 0, isToday: cal.isDateInToday(date), isFuture: date > now, inkFill: true)
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())

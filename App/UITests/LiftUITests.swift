@@ -46,8 +46,17 @@ final class LiftUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Log what you lift. Lift remembers it for next time."].exists, frame)
             XCTAssertFalse(app.buttons["Play form clip"].exists, frame)
             XCTAssertTrue(app.buttons["Add exercise"].isHittable, "\(frame): Add exercise on screen without scrolling")
+            XCTAssertFalse(app.staticTexts["No days trained this week"].exists, "\(frame): week line hidden with no history")
             app.terminate()
         }
+    }
+
+    /// Squint QA: with history, the week strip and trained-days line stay on Log home.
+    func testLogHomeWithHistoryShowsWeekStrip() {
+        let app = launch("01h-log-home")
+        XCTAssertTrue(app.buttons["Add exercise"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "trained this week")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["No days trained this week"].exists)
     }
 
     /// Squint fix L2 (AC 6): Finish, Add set and Add exercise are all on the active Log.
