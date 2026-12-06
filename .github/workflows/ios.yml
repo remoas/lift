@@ -44,6 +44,10 @@ on:
         description: "Clip viewer and exercise-detail hero, light and dark, bench press and barbell squat"
         type: boolean
         default: false
+      equipment_shots:
+        description: "Equipment picker, plate breakdown (one and two points), pin stack and the same-day-type Finish comparison, light and dark"
+        type: boolean
+        default: false
       watch_screens:
         description: "Watch screenshots only (without the other extras)"
         type: boolean
@@ -198,6 +202,10 @@ jobs:
               || { grep -E "error:" review-logs/clip-framing-build.log | sort -u | head -80; tail -40 review-logs/clip-framing-build.log; exit 1; }
           fi
           scripts/clip-framing-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/clip-framing
+      - name: Equipment and Finish comparison screenshots
+        if: ${{ !cancelled() && inputs.equipment_shots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 20
+        run: scripts/equipment-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/equipment
       - name: Clip credit and Acknowledgements screenshots
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 15
@@ -212,6 +220,12 @@ jobs:
           path: |
             screenshots-review/
             review-logs/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.equipment_shots }}
+        with:
+          name: equipment-screenshots
+          path: screenshots-review/equipment/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: ${{ always() && inputs.clip_framing }}

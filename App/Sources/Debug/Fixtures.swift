@@ -21,7 +21,12 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + platesFrames + redesignFrames + FoodFixtures.frames
+    ] + platesFrames + redesignFrames + equipmentFrames + FoodFixtures.frames
+
+    /// Per-exercise equipment (plate-loaded, pin-stack, fixed) and the same-day-type Finish comparison
+    /// (scripts/equipment-screenshots.sh).
+    static let equipmentFrames = ["eq01-equipment-picker", "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack",
+                                  "eq05-finish-legs", "eq06-finish-first-of-type", "eq07-exercise-settings"]
 
     /// Build 8: stack Plates load mode (scripts/plates-screenshots.sh).
     static let platesFrames = ["p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large",
@@ -102,6 +107,12 @@ enum Fixtures {
         case "13-first-workout":
             // Nothing in history: no Last line, "First time. Log what you do."
             workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 0)
+        case "eq06-finish-first-of-type":
+            // Push and pull days only, then today's legs: nothing of its own kind to compare with.
+            let cal = Calendar.current
+            b.session(Builder.push, at: cal.date(byAdding: .day, value: -3, to: Date())!, bump: -5)
+            b.session(Builder.pull, at: cal.date(byAdding: .day, value: -1, to: Date())!, bump: -5)
+            workout = b.active(Builder.legs, doneSets: .max, asLastTime: false)
         default:
             b.history(weeks: 3)
             if Fixtures.isPicker {
@@ -111,6 +122,25 @@ enum Fixtures {
                 for d in [12, 9, 5, 2] { b.session(["seated-dumbbell-press"], at: cal.date(byAdding: .day, value: -d, to: Date())!, bump: 0) }
             }
             switch frame {
+            case "eq01-equipment-picker", "eq07-exercise-settings":
+                if let ex = b.exercise("leg-press") { ex.loadPoints = 2 }
+                exercise = b.exercise("leg-press")
+            case "eq02-editor-plate-two", "eq03-editor-plate-one":
+                // Leg press opens as plate-loaded. 315 lb on two points is 45 + 45 + 45 + 10 + 10 + 2.5 a side;
+                // 225 lb on one peg is five 45s.
+                let one = frame == "eq03-editor-plate-one"
+                b.exercise("leg-press")?.loadPoints = one ? 1 : 2
+                let w = b.active(["leg-press", "leg-curl"], doneSets: 0)
+                if let open = w.groups.first?.sets.first(where: { !$0.isDone }) { open.weight = one ? 225 : 315; open.reps = 10 }
+                workout = w
+            case "eq04-editor-pin-stack":
+                let w = b.active(["leg-curl", "leg-press"], doneSets: 0)
+                workout = w
+            case "eq05-finish-legs":
+                // Ben's case: legs today, a pull day yesterday. The comparison must skip the pull day.
+                let cal = Calendar.current
+                b.session(Builder.pull, at: cal.date(byAdding: .hour, value: -20, to: Date())!, bump: -5)
+                workout = b.active(Builder.legs, doneSets: .max, asLastTime: false)
             case "01b-log-active":
                 workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
             case "01c-target-hit":
@@ -433,6 +463,16 @@ enum Fixtures {
     }
 }
 
+/// The equipment sheet over an empty canvas, already open.
+struct EquipmentSheetFixture: View {
+    let exercise: Exercise
+    @State private var shown = true
+    var body: some View {
+        Theme.Colors.bgCanvas.ignoresSafeArea()
+            .sheet(isPresented: $shown) { EquipmentSheet(exercise: exercise) }
+    }
+}
+
 /// Shows one frame. Uses the real views; only the starting state is staged.
 struct FixtureRoot: View {
     let frame: String
@@ -477,9 +517,10 @@ struct FixtureRoot: View {
             if let w = Fixtures.workout { RootView(workout: w) }
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
         case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food",
-             "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large", "p05-log-plates-long-name":
+             "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large", "p05-log-plates-long-name",
+             "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack":
             if let w = Fixtures.workout { RootView(workout: w) }
-        case "07-finish", "07b-finish-pullup", "25-finish-sets-left":
+        case "07-finish", "07b-finish-pullup", "25-finish-sets-left", "eq05-finish-legs", "eq06-finish-first-of-type":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
         case "08-exercise", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range", "16-exercise-empty", "17-exercise-empty", "24a-media-video", "24a-media-video-scrolled", "24b-media-stills", "24c-media-reduce-motion", "24d-media-loading", "24e-media-none", "24i-media-clips-unavailable", "24f-media-video-r18", "24g-media-video-r17", "24h-clip-credit", "cv-hero-squat", "cv-viewer-squat", "cv-unavailable", "p06-exercise-plates":
             // On a push stack, so Back shows as in the real flow (QA 14).
@@ -489,6 +530,15 @@ struct FixtureRoot: View {
                 NavigationStack(path: .constant([ex.id])) {
                     Theme.Colors.bgCanvas
                         .navigationTitle(Date().formatted(.dateTime.weekday(.wide)))
+                        .navigationDestination(for: UUID.self) { _ in ExerciseDetailView(exercise: ex) }
+                }
+            }
+        case "eq01-equipment-picker":
+            if let ex = Fixtures.exercise { EquipmentSheetFixture(exercise: ex) }
+        case "eq07-exercise-settings":
+            if let ex = Fixtures.exercise {
+                NavigationStack(path: .constant([ex.id])) {
+                    Theme.Colors.bgCanvas
                         .navigationDestination(for: UUID.self) { _ in ExerciseDetailView(exercise: ex) }
                 }
             }
