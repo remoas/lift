@@ -19,6 +19,9 @@ final class CoachChat {
         var isReferral = false
         /// The question a failed reply can retry.
         var prompt: String? = nil
+        /// A heart-rate or recovery answer written without Apple Health: offers
+        /// to connect it, right here, instead of at launch.
+        var offersHealth = false
     }
 
     private(set) var messages: [Message] = []
@@ -27,12 +30,21 @@ final class CoachChat {
     private let responder: CoachResponder
     private let refresh: () -> Void
     private let history: () -> CoachHistory
+    private let health: HealthHooks
     private var task: Task<Void, Never>?
 
-    init(responder: CoachResponder, refresh: @escaping () -> Void, history: @escaping () -> CoachHistory) {
+    /// Apple Health, read-only. `load` returns nil until the user has connected it.
+    struct HealthHooks {
+        var load: @MainActor (CoachHistory) async -> CoachHealth? = { _ in nil }
+        var canAsk: @MainActor () -> Bool = { false }
+        var connect: @MainActor () async -> Void = {}
+    }
+
+    init(responder: CoachResponder, refresh: @escaping () -> Void, history: @escaping () -> CoachHistory, health: HealthHooks = HealthHooks()) {
         self.responder = responder
         self.refresh = refresh
         self.history = history
+        self.health = health
     }
 
     func prewarm() { responder.prewarm() }
@@ -57,6 +69,17 @@ final class CoachChat {
         ask(prompt)
     }
 
+    /// The in-context Apple Health sheet, then the same question again with it.
+    func connectHealth(_ message: Message) {
+        guard !isResponding else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            await self.health.connect()
+            self.update(message.id) { $0.offersHealth = false }
+            self.retry(message)
+        }
+    }
+
     /// Clears the screen and the model's memory; returns an Undo.
     func clear() -> () -> Void {
         task?.cancel()
@@ -72,24 +95,37 @@ final class CoachChat {
 
     private func ask(_ prompt: String) {
         refresh()
-        // Trend, bests, weekly volume and recent workouts: the app writes the
-        // numbers. The model may add one coaching sentence, which is dropped
-        // if it invents a figure that is not in those facts.
-        let facts = CoachComposer.facts(for: prompt, in: history())
-        let modelPrompt = facts.map { CoachComposer.coachingPrompt(question: prompt, facts: $0) } ?? prompt
-        let reply = Message(role: .coach, text: facts ?? "", state: facts == nil ? .pending : .streaming, prompt: prompt)
+        // Trend, bests, weekly volume, recent workouts, and heart rate or
+        // recovery from Apple Health: the app writes the numbers. The model may
+        // add one coaching sentence, which is dropped if it invents a figure
+        // that is not in those facts or makes a medical claim.
+        let kind = CoachComposer.kind(for: prompt)
+        let wantsHealth = kind?.needsHealth == true
+        let snapshot = history()
+        let immediate = wantsHealth ? nil : CoachComposer.facts(for: prompt, in: snapshot)
+        let reply = Message(role: .coach, text: immediate ?? "", state: immediate == nil ? .pending : .streaming, prompt: prompt)
         let id = reply.id
         messages.append(reply)
         isResponding = true
         task = Task { [weak self] in
             guard let self else { return }
+            var facts = immediate
+            if wantsHealth {
+                // Read on the phone for this one answer; nil = not connected.
+                let health = await self.health.load(snapshot)
+                if Task.isCancelled { return }
+                facts = CoachComposer.facts(for: prompt, in: snapshot, health: health)
+                let offer = health == nil && self.health.canAsk()
+                self.update(id) { $0.text = facts ?? ""; $0.state = .streaming; $0.offersHealth = offer }
+            }
+            let modelPrompt = facts.map { CoachComposer.coachingPrompt(question: prompt, facts: $0) } ?? prompt
             var latest = ""
             do {
                 for try await text in self.responder.respond(to: modelPrompt) {
                     if Task.isCancelled { return }
                     latest = text
                     if let fixed = CoachSafety.screenReply(text) {
-                        self.update(id) { $0.text = fixed; $0.state = .done; $0.isReferral = true }
+                        self.update(id) { $0.text = fixed; $0.state = .done; $0.isReferral = true; $0.offersHealth = false }
                         self.isResponding = false
                         return
                     }
@@ -168,7 +204,12 @@ struct CoachView: View {
         guard chat == nil else { return }
         reload()
         guard let responder = CoachAvailability.makeResponder(data: data) else { return }
-        let chat = CoachChat(responder: responder, refresh: reload, history: { data.history })
+        let reader = HealthReader.shared
+        let chat = CoachChat(responder: responder, refresh: reload, history: { data.history },
+                             health: .init(load: { await reader.loadIfAsked(for: $0) },
+                                           canAsk: { reader.canAsk },
+                                           connect: { await reader.requestAccess() }))
+        Task { await reader.refreshAskedState() }
         chat.prewarm()
         self.chat = chat
         #if DEBUG
@@ -196,7 +237,7 @@ struct CoachView: View {
                         emptyState(chat)
                     }
                     ForEach(chat.messages) { message in
-                        MessageRow(message: message, onRetry: { chat.retry(message) })
+                        MessageRow(message: message, onRetry: { chat.retry(message) }, onConnectHealth: { chat.connectHealth(message) })
                             .id(message.id)
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
@@ -289,6 +330,7 @@ struct CoachView: View {
 private struct MessageRow: View {
     let message: CoachChat.Message
     let onRetry: () -> Void
+    let onConnectHealth: () -> Void
 
     var body: some View {
         switch message.role {
@@ -331,6 +373,18 @@ private struct MessageRow: View {
                         .foregroundStyle(Theme.Colors.textPrimary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if message.offersHealth && message.state == .done {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.s1) {
+                            Button(action: onConnectHealth) {
+                                Label("Connect Apple Health", systemImage: "heart")
+                            }
+                            .buttonStyle(TextActionStyle())
+                            .accessibilityIdentifier("coach.connectHealth")
+                            Text("Read-only. Heart rate, workouts and sleep stay on your iPhone.")
+                                .font(Theme.Fonts.caption)
+                                .foregroundStyle(Theme.Colors.textSecondary)
+                        }
+                    }
                 }
             }
         }

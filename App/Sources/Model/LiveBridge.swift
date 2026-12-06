@@ -111,6 +111,8 @@ enum LiveBridge {
             entry.kind = s.kind
             entry.isDone = true
             entry.doneAt = s.doneAt ?? env.sentAt
+            // The Watch's own tap time only; never the message time.
+            entry.completedAt = w.isBackLog ? nil : s.doneAt
             entry.source = "watch"
             // The phone's one prefill rule (Ben 2:16pm), same as a phone log.
             LiftStore.prefill(ex, in: w, globalUnit: unit, settingsBar: settingsBar)
@@ -119,6 +121,7 @@ enum LiveBridge {
             if let set = try? context.fetch(FetchDescriptor<SetEntry>(predicate: #Predicate { $0.id == sid })).first {
                 set.isDone = false
                 set.doneAt = nil
+                set.completedAt = nil
                 if let ex = set.exercise { LiftStore.prefill(ex, in: w, globalUnit: unit, settingsBar: settingsBar) }
             }
             return .none

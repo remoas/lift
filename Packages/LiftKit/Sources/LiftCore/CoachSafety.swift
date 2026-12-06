@@ -106,6 +106,10 @@ public enum CoachSafety {
         #"\b(ibuprofen|naproxen|paracetamol|acetaminophen|painkillers?|anti-?inflammator(y|ies)|nsaids?)\b"#,
         #"\br\.?i\.?c\.?e\.? (method|protocol)\b"#,
         #"\b(train|push|work|lift) through (the )?(pain|injury)\b"#,
+        // Heart rate, HRV and sleep are context, never a reading of someone's health.
+        #"\b(arrhythmia|a-?fib|atrial fibrillation|tachycardia|bradycardia|heart (problem|disease|issue|condition)|cardiac)\b"#,
+        #"\b(overtraining syndrome|sleep apnea|insomnia)\b"#,
+        #"\byour (heart|hrv|resting heart rate|heart rate) (is|looks|seems) (healthy|unhealthy|normal|abnormal|dangerous|concerning|fine)\b"#,
     ]
 
     static func normalize(_ s: String) -> String {

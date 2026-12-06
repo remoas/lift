@@ -178,6 +178,7 @@ final class RestActivityController {
         if open.doneSets.isEmpty { open.startedAt = Date() }
         due.isDone = true
         due.doneAt = Date()
+        due.completedAt = due.doneAt
         if let ex = due.exercise { LiftStore.prefill(ex, in: open, globalUnit: due.unit) }
         _ = LiftStore.save(context)
         let seconds = due.kind == .warmup ? (settings?.warmupRestSeconds ?? 60) : due.restSeconds

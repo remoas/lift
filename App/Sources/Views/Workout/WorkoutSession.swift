@@ -89,6 +89,7 @@ final class WorkoutSession {
         if set.isDone {
             set.isDone = false
             set.doneAt = nil
+            set.completedAt = nil
             if !LiftStore.save(context) { saveError = "Couldn't save that set. Try again." }
             if rest?.setID == set.id { stopRest() }
             bestIDs = LiftStore.bestSetIDs(in: workout)
@@ -128,9 +129,11 @@ final class WorkoutSession {
         if !workout.isBackLog, workout.doneSets.isEmpty { workout.startedAt = Date() }
         set.isDone = true
         set.doneAt = workout.isBackLog ? backLogTime() : Date()
+        set.completedAt = workout.isBackLog ? nil : set.doneAt
         guard LiftStore.save(context) else {
             set.isDone = false
             set.doneAt = nil
+            set.completedAt = nil
             saveError = "Couldn't save that set. Try again."
             return
         }

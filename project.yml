@@ -75,7 +75,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.benspink.lift
             CFBundleURLSchemes: [lift]
-        NSHealthShareUsageDescription: Lift reads nothing from Health; this lets it confirm workouts it saved.
+        NSHealthShareUsageDescription: Coach reads your workouts, heart rate, resting heart rate, heart rate variability and sleep to show them next to your sets. Nothing leaves your iPhone.
         NSHealthUpdateUsageDescription: Lift saves each finished workout to Apple Health as Traditional Strength Training, and, if you turn it on in Settings, the protein and calories from meals you log.
         NSMicrophoneUsageDescription: Lift listens when you tap the mic so you can log a meal by speaking. What you say stays on your iPhone.
         NSSpeechRecognitionUsageDescription: Lift turns what you say into text on your iPhone to log a meal.
