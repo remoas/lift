@@ -8,9 +8,9 @@ import LiftCore
 /// an example, not the model's. Never in a Release build.
 @MainActor
 final class CoachExample: CoachResponder {
-    static var isRequested: Bool { Fixtures.requested?.hasPrefix("co-") == true && Fixtures.requested != "co-00-hidden" }
+    nonisolated static var isRequested: Bool { Fixtures.requested?.hasPrefix("co-") == true && Fixtures.requested != "co-00-hidden" }
     /// co-04 holds on the skeleton.
-    static var holds: Bool { Fixtures.requested == "co-04-thinking" }
+    nonisolated static var holds: Bool { Fixtures.requested == "co-04-thinking" }
 
     private let data: CoachDataBox
     init(data: CoachDataBox) { self.data = data }
