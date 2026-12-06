@@ -201,6 +201,10 @@ final class SetEntry {
     var source: String = "phone"
     var isDone: Bool = false
     var doneAt: Date?
+    /// When the set was really marked done, live, on the phone or Watch. Unlike
+    /// `doneAt` it is never made up (back-logged workouts and sets from before
+    /// this field leave it nil), so Coach only matches these to heart rate.
+    var completedAt: Date?
     var workout: Workout?
     var exercise: Exercise?
 

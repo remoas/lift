@@ -5,11 +5,16 @@ public struct CoachSet: Hashable, Sendable {
     public var exercise: String
     public var primary: [MuscleGroup]
     public var snapshot: SetSnapshot
+    /// When the set was really finished (tapped done live, on the phone or
+    /// Watch). nil for sets logged before set timing existed and for back-logged
+    /// workouts, whose times are made up. Only these are matched to heart rate.
+    public var completedAt: Date?
 
-    public init(exercise: String, primary: [MuscleGroup] = [], snapshot: SetSnapshot) {
+    public init(exercise: String, primary: [MuscleGroup] = [], snapshot: SetSnapshot, completedAt: Date? = nil) {
         self.exercise = exercise
         self.primary = primary
         self.snapshot = snapshot
+        self.completedAt = completedAt
     }
 }
 
@@ -179,12 +184,17 @@ public struct CoachHistory: Sendable {
         }.joined(separator: "\n")
     }
 
+    public static let heartRateSuggestion = "How did my heart rate track my last sets?"
+
     /// Empty-state prompts built from the log, so they are always answerable.
     public var suggestions: [String] {
         guard let top = exerciseNames.first else {
             return ["How should I warm up for a heavy day?", "How many hard sets a week build muscle?"]
         }
-        return ["How's my \(top) trending?", "What are my \(top) bests?", "Am I doing enough hard sets per week?"]
+        var list = ["How's my \(top) trending?", "What are my \(top) bests?", "Am I doing enough hard sets per week?"]
+        // Only once there are set times to match heart rate to.
+        if sets.contains(where: { $0.completedAt != nil }) { list.append(Self.heartRateSuggestion) }
+        return list
     }
 
     // MARK: Helpers

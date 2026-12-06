@@ -76,7 +76,7 @@ final class CoachDataBox: @unchecked Sendable {
         let sets: [CoachSet] = entries.compactMap { s in
             guard !s.isDeleted, s.workout != nil, let ex = s.exercise else { return nil }
             let name = ex.variant.isEmpty ? ex.name : "\(ex.name) (\(ex.variant))"
-            return CoachSet(exercise: name, primary: ex.primaryMuscles, snapshot: s.snapshot)
+            return CoachSet(exercise: name, primary: ex.primaryMuscles, snapshot: s.snapshot, completedAt: s.completedAt)
         }
         return CoachHistory(sets: sets, unit: unit, now: now)
     }

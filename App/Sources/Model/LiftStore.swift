@@ -321,11 +321,11 @@ enum LiftStore {
     /// Everything needed to put a removed set back with its original UUID.
     struct RemovedSet {
         let id: UUID, order: Int, exerciseOrder: Int, kind: SetKind, weight: Double, unit: WeightUnit
-        let reps: Int, isDone: Bool, doneAt: Date?, note: String, source: String
+        let reps: Int, isDone: Bool, doneAt: Date?, completedAt: Date?, note: String, source: String
         let repMin: Int, repMax: Int, rest: Int, repsEdited: Bool
         init(_ s: SetEntry) {
             id = s.id; order = s.order; exerciseOrder = s.exerciseOrder; kind = s.kind; weight = s.weight; unit = s.unit
-            reps = s.reps; isDone = s.isDone; doneAt = s.doneAt; note = s.note; source = s.source
+            reps = s.reps; isDone = s.isDone; doneAt = s.doneAt; completedAt = s.completedAt; note = s.note; source = s.source
             repMin = s.repMin; repMax = s.repMax; rest = s.restSeconds; repsEdited = s.repsEdited
         }
 
@@ -334,6 +334,7 @@ enum LiftStore {
             s.id = id
             s.isDone = isDone
             s.doneAt = doneAt
+            s.completedAt = completedAt
             s.note = note
             s.source = source
             s.repMin = repMin

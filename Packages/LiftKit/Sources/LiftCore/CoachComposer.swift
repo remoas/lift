@@ -5,23 +5,35 @@ import Foundation
 /// must not restate or change any of these numbers.
 public enum CoachFactKind: Equatable, Sendable {
     case trend, records, volume, recent, history
+    /// Rep drop-off across sets with heart rate beside each set (Apple Health).
+    case heartRate
+    /// Resting heart rate, HRV and sleep trends (Apple Health).
+    case recovery
+
+    /// Reads Apple Health (read-only, on the phone) before the facts are written.
+    public var needsHealth: Bool { self == .heartRate || self == .recovery }
 }
 
 public enum CoachComposer: Sendable {
     public static let defaultCoaching = "Keep the top set heavy and clean, and add weight only when every rep looks like the first."
 
     public static func kind(for prompt: String) -> CoachFactKind? {
-        let t = prompt.lowercased()
+        let t = " " + prompt.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        if has(recoveryHints, t) { return .recovery }
+        if has(heartRateHints, t) { return .heartRate }
         if has(volumeHints, t) { return .volume }
         if has(recordHints, t) { return .records }
         if has(recentHints, t) { return .recent }
         if has(historyHints, t) { return .history }
         if has(trendHints, t) { return .trend }
+        if has(recoveryLateHints, t) { return .recovery }
         return nil
     }
 
     /// The app-written factual answer, or nil when the question is general advice.
-    public static func facts(for prompt: String, in history: CoachHistory) -> String? {
+    /// `health` is nil when Apple Health isn't connected (or not asked yet); the
+    /// Health kinds then still answer, saying so, and the rest never read it.
+    public static func facts(for prompt: String, in history: CoachHistory, health: CoachHealth? = nil) -> String? {
         guard let kind = kind(for: prompt) else { return nil }
         switch kind {
         case .trend: return history.strengthTrend(prompt)
@@ -31,6 +43,8 @@ public enum CoachComposer: Sendable {
             return history.trainingVolume(days: 28, exercise: exercise)
         case .recent: return history.recentWorkouts(3)
         case .history: return history.exerciseHistory(prompt)
+        case .heartRate: return history.heartRateEvidence(prompt, health: health)
+        case .recovery: return history.recoveryContext(health: health)
         }
     }
 
@@ -41,7 +55,7 @@ public enum CoachComposer: Sendable {
         These facts are already on the screen:
         \(facts)
 
-        Add at most one short coaching sentence. Do not repeat the facts. Do not use any number that is not already in the facts. Never present an estimated 1RM as a weight the user lifted.
+        Add at most one short coaching sentence. Do not repeat the facts. Do not use any number that is not already in the facts. Never present an estimated 1RM as a weight the user lifted. Heart rate, HRV and sleep are context only: make no medical claims about them.
         """
     }
 
@@ -81,6 +95,11 @@ public enum CoachComposer: Sendable {
     static let recordHints = ["bests", "best ", " p.r", " pr", "prs", "personal record", "heaviest"]
     static let recentHints = ["last workout", "recent workout", "last session", "recent session"]
     static let historyHints = ["history", "what did i do", "which sets"]
+    static let recoveryHints = ["resting heart", "resting hr", "hrv", "heart rate variability", "my sleep", "slept",
+                                "sleeping", "sleep been", "sleep trend", "sleep lately"]
+    static let heartRateHints = ["heart rate", "heart-rate", " hr ", " hr?", " hr.", "bpm", "pulse",
+                                 "rep drop", "reps drop", "drop-off", "drop off", "dropoff"]
+    static let recoveryLateHints = ["my recovery", "recovered", "am i recovering", "readiness"]
     static let trendHints = ["trend", "trending", "plateau", "progress", "improving", "how's my", "hows my", "how is my", "how are my", "how am i doing"]
 
     static func has(_ hints: [String], _ text: String) -> Bool {
