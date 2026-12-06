@@ -14,12 +14,13 @@ public struct CoachSet: Hashable, Sendable {
 }
 
 /// Read-only answers over the user's own log for Coach's tools. Every number
-/// here is computed from logged sets; nothing is estimated beyond Epley e1RM,
-/// which the app already shows. Output is short plain text because the
-/// on-device model has a small context window.
+/// is taken from logged sets and shown in the unit it was logged in. Estimated
+/// 1RM is only used when it is clearly labelled as an estimate — never as the
+/// weight on the bar.
 public struct CoachHistory: Sendable {
     public let sets: [CoachSet]
-    /// The unit answers are written in (Settings' unit).
+    /// Preferred unit when a total has to be labelled and every set already
+    /// used this unit. Totals never convert a set out of the unit it was logged in.
     public let unit: WeightUnit
     public let now: Date
     public let calendar: Calendar
@@ -66,7 +67,7 @@ public struct CoachHistory: Sendable {
     public func exerciseHistory(_ query: String, sessions: Int = 4) -> String {
         guard let name = resolve(query) else { return notLogged(query) }
         let groups = sessionsOf(name).suffix(max(1, min(sessions, 6)))
-        var lines = ["\(name), last \(groups.count) session\(groups.count == 1 ? "" : "s") (\(unit.symbol)):"]
+        var lines = ["\(name), last \(groups.count) session\(groups.count == 1 ? "" : "s"):"]
         for g in groups {
             let work = g.sets.filter { $0.kind != .warmup }
             let shown = work.isEmpty ? g.sets : work
@@ -84,14 +85,14 @@ public struct CoachHistory: Sendable {
         if let heaviest = mass.max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) }) {
             parts.append("Heaviest: \(setText(heaviest)) on \(day(heaviest.date))")
         }
-        if let best = mass.filter({ $0.e1RMKg != nil }).max(by: { $0.e1RMKg! < $1.e1RMKg! }), let e = best.e1RMKg {
-            parts.append("Best estimated 1RM: \(weight(kg: e)) \(unit.symbol) (from \(setText(best)) on \(day(best.date)))")
+        if let best = mass.max(by: { ($0.nativeE1RM ?? -1) < ($1.nativeE1RM ?? -1) }), let est = estimated1RMText(best) {
+            parts.append("Best estimated 1RM: \(est) (from \(setText(best)) on \(day(best.date)))")
         }
         if let reps = work.max(by: { ($0.reps, $0.weightKg) < ($1.reps, $1.weightKg) }) {
             parts.append("Most reps in a set: \(setText(reps)) on \(day(reps.date))")
         }
-        if let vol = mass.max(by: { $0.volumeKg < $1.volumeKg }) {
-            parts.append("Biggest set: \(setText(vol)) = \(weight(kg: vol.volumeKg)) \(unit.symbol) moved")
+        if let vol = mass.max(by: { $0.nativeVolume < $1.nativeVolume }) {
+            parts.append("Biggest set: \(setText(vol)) = \(volumeAmount(vol)) moved")
         }
         let plates = work.filter(\.unit.isPlates)
         if let p = plates.max(by: { ($0.weight, $0.reps) < ($1.weight, $1.reps) }) {
@@ -118,8 +119,7 @@ public struct CoachHistory: Sendable {
         for (week, items) in weeks.sorted(by: { $0.key < $1.key }) {
             let hard = items.filter { $0.snapshot.kind.countsForRecords }.count
             let workouts = Set(items.map(\.snapshot.workoutID)).count
-            let kg = items.reduce(0) { $0 + $1.snapshot.volumeKg }
-            lines.append("Week of \(day(week)): \(workouts) workout\(workouts == 1 ? "" : "s"), \(hard) hard sets, \(weight(kg: kg)) \(unit.symbol) volume")
+            lines.append("Week of \(day(week)): \(workouts) workout\(workouts == 1 ? "" : "s"), \(hard) hard sets, \(volumeText(items.map(\.snapshot)))")
         }
         if query == nil || query?.trimmingCharacters(in: .whitespaces).isEmpty == true {
             var byRegion: [String: Int] = [:]
@@ -135,35 +135,26 @@ public struct CoachHistory: Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// Best estimated 1RM per session over `weeks`, first vs latest, and whether it has stalled.
+    /// Each session's top working set (weight × reps, as logged) and working
+    /// volume. Changes under 1%, or the same top set, are called flat.
     public func strengthTrend(_ query: String, weeks: Int = 8) -> String {
         guard let name = resolve(query) else { return notLogged(query) }
         let start = calendar.date(byAdding: .day, value: -7 * max(2, min(weeks, 26)), to: now) ?? now
         let groups = sessionsOf(name).filter { $0.date >= start }
         guard !groups.isEmpty else { return "\(name): no sessions in the last \(weeks) weeks." }
-        let usesPlates = groups.allSatisfy { g in g.sets.allSatisfy(\.unit.isPlates) }
-        let points: [(Date, Double, SetSnapshot)] = groups.compactMap { g in
+        let points: [(Date, SetSnapshot, [SetSnapshot])] = groups.compactMap { g in
             let work = g.sets.filter { $0.kind.countsForRecords && $0.reps > 0 }
-            if usesPlates {
-                return work.max(by: { $0.plateVolume < $1.plateVolume }).map { (g.date, $0.plateVolume, $0) }
-            }
-            return work.filter { $0.e1RMKg != nil }.max(by: { $0.e1RMKg! < $1.e1RMKg! }).map { (g.date, $0.e1RMKg!, $0) }
+            guard let top = work.max(by: Self.lighterTop) else { return nil }
+            return (g.date, top, work)
         }
         guard let first = points.first, let last = points.last else {
-            return "\(name): sessions logged, but no loaded working sets to trend (bodyweight or 13+ reps)."
+            return "\(name): sessions logged, but no working sets to trend."
         }
-        let metric = usesPlates ? "best plates × reps" : "best estimated 1RM"
-        func value(_ v: Double) -> String { usesPlates ? Self.oneDecimal(v) : "\(weight(kg: v)) \(unit.symbol)" }
-        var lines = ["\(name), \(points.count) session\(points.count == 1 ? "" : "s") in the last \(weeks) weeks, \(metric) per session:"]
-        lines.append(points.suffix(8).map { "\(day($0.0)) \(value($0.1)) (\(setText($0.2)))" }.joined(separator: "; "))
-        if points.count >= 2 {
-            let change = first.1 > 0 ? (last.1 - first.1) / first.1 * 100 : 0
-            lines.append("Change: \(value(first.1)) → \(value(last.1)) (\(change >= 0 ? "+" : "")\(Self.oneDecimal(change))%)")
+        var lines = ["\(name), \(points.count) session\(points.count == 1 ? "" : "s") in the last \(weeks) weeks:"]
+        for (date, top, work) in points.suffix(8) {
+            lines.append("\(day(date)): top \(setText(top)), \(volumeText(work)) (\(work.count) working set\(work.count == 1 ? "" : "s"))")
         }
-        let recent = points.suffix(3).map(\.1)
-        if recent.count == 3, let hi = recent.max(), let lo = recent.min(), hi > 0, (hi - lo) / hi < 0.015, recent.last! <= recent.first! * 1.01 {
-            lines.append("Flat for the last 3 sessions.")
-        }
+        lines.append(changeLine(from: first.1, to: last.1))
         return lines.joined(separator: "\n")
     }
 
@@ -180,7 +171,7 @@ public struct CoachHistory: Sendable {
             for s in items where s.snapshot.kind != .warmup {
                 if hard[s.exercise] == nil { order.append(s.exercise); hard[s.exercise] = 0 }
                 if s.snapshot.kind.countsForRecords { hard[s.exercise]! += 1 }
-                if let t = top[s.exercise], (t.weightKg, t.weight, t.reps) >= (s.snapshot.weightKg, s.snapshot.weight, s.snapshot.reps) { continue }
+                if let t = top[s.exercise], !Self.lighterTop(t, s.snapshot) { continue }
                 top[s.exercise] = s.snapshot
             }
             let body = order.map { "\($0) \(hard[$0] ?? 0)×, top \(top[$0].map(setText) ?? "-")" }.joined(separator: "; ")
@@ -219,25 +210,65 @@ public struct CoachHistory: Sendable {
         return "No logged sets match \"\(query)\". Logged exercises: " + names.joined(separator: ", ") + "."
     }
 
+    /// The set as logged: "225 lb × 10", never converted through kilograms.
     func setText(_ s: SetSnapshot) -> String {
         let reps = "\(s.reps)"
-        if s.unit.isPlates { return "\(UnitMath.format(s.weight)) \(s.unit.symbol(for: s.weight)) × \(reps)" }
-        if s.weight <= 0 { return "bodyweight × \(reps)" }
-        return "\(weight(kg: s.weightKg)) × \(reps)" + (s.kind == .warmup ? " warm-up" : s.kind == .drop ? " drop" : "")
+        let kind = s.kind == .warmup ? " warm-up" : s.kind == .drop ? " drop" : ""
+        if s.unit.isPlates {
+            return "\(UnitMath.format(s.weight)) \(s.unit.symbol(for: s.weight)) × \(reps)\(kind)"
+        }
+        if s.weight <= 0 { return "bodyweight × \(reps)\(kind)" }
+        return "\(UnitMath.format(s.weight)) \(s.unit.symbol) × \(reps)\(kind)"
     }
 
-    /// Kilograms in the answer unit, rounded to what you'd load (1 lb, 0.5 kg).
-    func weight(kg: Double) -> String {
-        let v = UnitMath.convert(kg, from: .kg, to: unit)
-        let rounded = unit == .kg ? (v * 2).rounded() / 2 : v.rounded()
-        if rounded >= 10_000 {
-            let f = NumberFormatter()
-            f.numberStyle = .decimal
-            f.maximumFractionDigits = 0
-            f.locale = Locale(identifier: "en_US")
-            return f.string(from: NSNumber(value: rounded)) ?? UnitMath.format(rounded)
+    /// Working-set volume in each logged unit, unconverted. "6750 lb volume".
+    func volumeText(_ sets: [SetSnapshot]) -> String {
+        var byUnit: [WeightUnit: Double] = [:]
+        for s in sets where s.kind != .warmup && s.weight > 0 && s.reps > 0 {
+            byUnit[s.unit, default: 0] += s.weight * Double(s.reps)
         }
-        return UnitMath.format(rounded)
+        guard !byUnit.isEmpty else { return "no loaded volume" }
+        return byUnit.sorted { $0.key.rawValue < $1.key.rawValue }
+            .map { "\(UnitMath.format($0.value)) \($0.key.isPlates ? $0.key.symbol(for: $0.value) : $0.key.symbol)" }
+            .joined(separator: " + ") + " volume"
+    }
+
+    func volumeAmount(_ s: SetSnapshot) -> String {
+        let v = s.weight * Double(max(s.reps, 0))
+        if s.unit.isPlates { return "\(UnitMath.format(v)) \(s.unit.symbol(for: v))" }
+        return "\(UnitMath.format(v)) \(s.unit.symbol)"
+    }
+
+    /// Epley in the set's own unit, labelled by the caller as an estimate.
+    func estimated1RMText(_ s: SetSnapshot) -> String? {
+        guard s.unit.isMass, let native = s.nativeE1RM else { return nil }
+        let rounded = s.unit == .kg ? (native * 2).rounded() / 2 : native.rounded()
+        return "\(UnitMath.format(rounded)) \(s.unit.symbol)"
+    }
+
+    /// True if `a` is a lighter (or equal-but-fewer-reps) top set than `b`.
+    static func lighterTop(_ a: SetSnapshot, _ b: SetSnapshot) -> Bool {
+        if a.unit.isPlates != b.unit.isPlates { return a.unit.isPlates && !b.unit.isPlates }
+        if a.unit.isPlates { return (a.weight, a.reps) < (b.weight, b.reps) }
+        return (a.weightKg, a.reps) < (b.weightKg, b.reps)
+    }
+
+    func changeLine(from first: SetSnapshot, to last: SetSnapshot) -> String {
+        if first.unit == last.unit, first.weight == last.weight, first.reps == last.reps {
+            return "Top set is unchanged (\(setText(first)))."
+        }
+        let sameKind = first.unit.isMass && last.unit.isMass || first.unit.isPlates && last.unit.isPlates
+        if sameKind, first.unit.isMass || first.unit == last.unit {
+            let a = first.unit.isPlates ? first.weight : first.weightKg
+            let b = last.unit.isPlates ? last.weight : last.weightKg
+            let rel = a > 0 ? (b - a) / a : 0
+            if abs(rel) < 0.01 {
+                return "Top set is flat: \(setText(first)) → \(setText(last))."
+            }
+            let direction = rel > 0 ? "up" : "down"
+            return "Top set is \(direction): \(setText(first)) → \(setText(last)) (\(rel >= 0 ? "+" : "")\(Self.oneDecimal(rel * 100))%)."
+        }
+        return "Top set: \(setText(first)) → \(setText(last))."
     }
 
     func day(_ d: Date) -> String {
@@ -264,5 +295,17 @@ public struct CoachHistory: Sendable {
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .map { $0.count > 3 && $0.hasSuffix("s") && !$0.hasSuffix("ss") ? String($0.dropLast()) : $0 }
+    }
+}
+
+extension SetSnapshot {
+    /// Logged weight × reps in the set's own unit (0 for bodyweight).
+    var nativeVolume: Double { weight * Double(max(reps, 0)) }
+
+    /// Epley in the set's own unit. nil above 12 reps, empty, or non-mass sets.
+    var nativeE1RM: Double? {
+        guard unit.isMass, let _ = e1RMKg else { return nil }
+        if reps == 1 { return weight }
+        return weight * (1 + Double(reps) / 30)
     }
 }
