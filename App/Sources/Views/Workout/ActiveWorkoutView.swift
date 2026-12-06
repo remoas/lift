@@ -165,7 +165,7 @@ struct ActiveWorkoutView: View {
                 }
                 if !session.groups.isEmpty {
                     Section {
-                        Button("Add exercise") { picker = .add }.buttonStyle(TextActionStyle(neutral: true))
+                        Button("Add exercise") { picker = .add }.buttonStyle(QuietActionStyle())
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Theme.Colors.bgCanvas)
@@ -273,7 +273,7 @@ struct ActiveWorkoutView: View {
                 }
             }
             Button("Add set") { session.addSet(to: ex) }
-                .buttonStyle(TextActionStyle(secondary: true))
+                .buttonStyle(QuietActionStyle())
                 .padding(.bottom, Theme.Spacing.s3)
                 .listRowInsets(EdgeInsets(top: 0, leading: Theme.Spacing.s4 + Theme.Spacing.s4, bottom: 0, trailing: Theme.Spacing.s4 + Theme.Spacing.s4))
                 .listRowSeparator(.hidden)
@@ -328,7 +328,7 @@ struct ActiveWorkoutView: View {
                 HStack {
                     Stepper("Rep goal \(ex.repGoal)", value: Binding(get: { ex.repGoal }, set: { session.setRepGoal(for: ex, $0) }), in: 3...30)
                         .font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
-                    Button("Done") { repGoalFor = nil }.buttonStyle(TextActionStyle(secondary: true)).fontWeight(.semibold)
+                    Button("Done") { repGoalFor = nil }.buttonStyle(QuietActionStyle())
                         .padding(.leading, Theme.Spacing.s3)
                 }
             }
@@ -404,19 +404,20 @@ struct ActiveWorkoutView: View {
         // Not .confirmationAction: on iOS 26 that is a prominent (tinted glass) button.
         ToolbarItem(placement: .topBarTrailing) {
             if session?.groups.isEmpty == false {
-                // Redesign v2: neutral. Orange is the current set's during a workout; the
-                // single orange for finishing is Done on the summary.
+                // Squint fix L2: Finish is the one Ember control on a workout (Add set,
+                // Add exercise and the current set's ring are ink, via QuietActionStyle).
                 if #available(iOS 26, *) {
                     Button("Finish") { finish() }
                         .fontWeight(.semibold)
-                        .tint(Theme.Colors.textPrimary)
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.Colors.accent)
                 } else {
                     Button("Finish") { finish() }
                         .font(.headline)
-                        .foregroundStyle(Theme.Colors.textPrimary)
+                        .foregroundStyle(Theme.Colors.onAccent)
                         .padding(.horizontal, Theme.Spacing.s4)
                         .frame(minHeight: 36)
-                        .background(Theme.Colors.bgSunken, in: Capsule())
+                        .background(Theme.Colors.accent, in: Capsule())
                 }
             }
         }

@@ -46,6 +46,10 @@ struct LogHome: View {
                     Button("Try again") { cloud.retry() }.buttonStyle(TextActionStyle())
                 }
             }
+            if todayWorkouts.isEmpty {
+                // Squint fix L1: something real to look at in the first second (decorative clip).
+                LogHeroView(media: AmbientHero.media(recentMediaRefs: heroRefs))
+            }
             if !todayWorkouts.isEmpty {
                 todaySection
             } else if let last = finished.first {
@@ -80,6 +84,11 @@ struct LogHome: View {
         .sheet(item: $choosing) { day in
             DayWorkoutsSheet(day: day)
         }
+    }
+
+    /// Media of the lifts in the latest finished workouts, newest first (the hero's pick).
+    private var heroRefs: [String?] {
+        finished.prefix(12).flatMap { w in w.groups.map { $0.exercise.mediaRef } }
     }
 
     private var trainedThisWeek: Int {

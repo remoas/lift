@@ -185,6 +185,24 @@ struct TextActionStyle: ButtonStyle {
     }
 }
 
+/// Squint fix L2: the quiet text action on the Log (Add set, Add exercise, rep-goal Done).
+/// textSecondary semibold so it still reads as tappable, 44 pt tall; pressed = textPrimary
+/// and a 0.97 scale (Reduce Motion: opacity only). `TextActionStyle` is unchanged.
+struct QuietActionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(pressed ? Theme.Colors.textPrimary : Theme.Colors.textSecondary)
+            .frame(minHeight: Theme.Size.hit)
+            .contentShape(Rectangle())
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
+            .opacity(pressed && reduceMotion ? 0.6 : 1)
+            .animation(reduceMotion ? nil : Theme.Motion.crossfade, value: pressed)
+    }
+}
+
 struct CardSurface: ViewModifier {
     let radius: CGFloat
     let fill: Color

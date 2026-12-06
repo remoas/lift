@@ -8,7 +8,7 @@ import LiftCore
 /// throwaway defaults suite, so the shipped app never contains demo data.
 enum Fixtures {
     static let frames = [
-        "01-log-empty", "01b-log-active", "01c-target-hit", "01d-stale-saved-toast",
+        "01-log-empty", "01i-log-empty-fallback", "01j-log-empty-reduce-motion", "01b-log-active", "01c-target-hit", "01d-stale-saved-toast",
         "03-workout", "04-rest", "05-set-editor", "06-pr-banner", "07-finish", "08-exercise",
         "10-history", "11-settings", "12-history-empty", "13-first-workout", "14-health-error", "15-restoring",
         "16-exercise-empty", "18a-picker-empty", "18a2-picker-empty-scrolled", "18a3-picker-empty-all", "18b-picker-bench", "18c-picker-rdl", "18d-picker-zzqx", "18e-picker-press",
@@ -97,7 +97,7 @@ enum Fixtures {
                 b.history(weeks: 3)
                 workout = b.active(["bench-press", "barbell-shoulder-press"], doneSets: 1)
             }
-        case "01-log-empty", "12-history-empty":
+        case "01-log-empty", "01i-log-empty-fallback", "01j-log-empty-reduce-motion", "12-history-empty":
             break
         case "13-first-workout":
             // Nothing in history: no Last line, "First time. Log what you do."

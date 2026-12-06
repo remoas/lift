@@ -37,6 +37,27 @@ final class LiftUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Finish"].exists)
     }
 
+    /// Squint fix L1 (AC 1, 3): the hero is decorative, so the first screen's controls are
+    /// still only the Add exercise button (no play button, nothing to Finish).
+    func testLogEmptyHeroIsDecorativeAndAddExerciseStaysReachable() {
+        for frame in ["01-log-empty", "01i-log-empty-fallback", "01j-log-empty-reduce-motion"] {
+            let app = launch(frame)
+            XCTAssertTrue(app.buttons["Add exercise"].waitForExistence(timeout: 10), frame)
+            XCTAssertTrue(app.staticTexts["Log what you lift. Lift remembers it for next time."].exists, frame)
+            XCTAssertFalse(app.buttons["Play form clip"].exists, frame)
+            XCTAssertTrue(app.buttons["Add exercise"].isHittable, "\(frame): Add exercise on screen without scrolling")
+            app.terminate()
+        }
+    }
+
+    /// Squint fix L2 (AC 6): Finish, Add set and Add exercise are all on the active Log.
+    func testActiveLogKeepsQuietActions() {
+        let app = launch("01b-log-active")
+        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Add set"].firstMatch.exists)
+        XCTAssertGreaterThanOrEqual(app.buttons["Add set"].firstMatch.frame.height, 44)
+    }
+
     /// AC 64/65: Last and Beat it lines; Finish is the primary once an exercise is in.
     func testActiveLogShowsLastAndTarget() {
         let app = launch("01b-log-active")
