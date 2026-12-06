@@ -62,11 +62,25 @@ public enum BarWeight {
     /// First-time default for an unlogged set. 0 when the exercise isn't a
     /// loaded bar (machines, dumbbells, and so on stay blank until you type).
     public static func startingWeight(equipment: Equipment, unit: WeightUnit, chosen: Double? = nil, chosenUnit: WeightUnit? = nil, settingsBar: Double? = nil) -> Double {
-        guard equipment.usesPlates else { return 0 }
+        guard equipment.loadsPlates else { return 0 }
         return resolved(equipment: equipment, unit: unit, chosen: chosen, chosenUnit: chosenUnit, settingsBar: settingsBar)
     }
 
-    /// Floor a weight at the bar for plate-loaded exercises. Never goes below 0.
+    /// Carriage or sled weights to pick from for a plate-loaded machine. 0 is
+    /// the default: most carry nothing until plates go on.
+    public static let carriageLb: [Double] = [0, 10, 20, 25, 35, 45, 55, 65]
+    public static let carriageKg: [Double] = [0, 5, 10, 15, 20, 25, 30]
+
+    public static func carriageOptions(unit: WeightUnit, including current: Double? = nil) -> [Double] {
+        var opts = unit == .kg ? carriageKg : carriageLb
+        if let current, !opts.contains(where: { abs($0 - current) < 0.001 }) {
+            opts.append(current)
+            opts.sort()
+        }
+        return opts
+    }
+
+    /// Floor a weight at the bar (or carriage) for plate-loaded exercises. Never goes below 0.
     public static func floor(_ weight: Double, bar: Double, usesPlates: Bool) -> Double {
         usesPlates ? max(weight, bar) : max(weight, 0)
     }

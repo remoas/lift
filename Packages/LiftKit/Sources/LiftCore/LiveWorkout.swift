@@ -409,7 +409,7 @@ public enum RepCountable {
                       "front squat", "box squat", "smith machine squat", "good morning", "sled"]
 
     public static func isCountable(name: String, equipment: Equipment) -> Bool {
-        if equipment == .machine || equipment == .smithMachine || equipment == .sled { return false }
+        if equipment.isMachineFamily || equipment == .smithMachine || equipment == .sled { return false }
         let n = Search.fold(name)
         if off.contains(where: { n.contains($0) }) { return false }
         if equipment == .barbell, n.contains("squat") { return false }

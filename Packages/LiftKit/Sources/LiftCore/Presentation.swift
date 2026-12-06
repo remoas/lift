@@ -67,6 +67,34 @@ public enum WeightText {
     /// Most plates a side the set editor draws (AC 146); past that the caption groups them.
     public static let maxDrawnPlates = 6
 
+    /// "45 + 25 + 2.5", or grouped past 6: "45 × 7", "45 × 6 + 10".
+    public static func platesText(_ perSide: [Double]) -> String {
+        if perSide.count > maxDrawnPlates {
+            var runs: [(Double, Int)] = []
+            for p in perSide {
+                if let last = runs.last, last.0 == p { runs[runs.count - 1].1 += 1 } else { runs.append((p, 1)) }
+            }
+            return runs.map { $0.1 > 1 ? "\(UnitMath.format($0.0)) × \($0.1)" : UnitMath.format($0.0) }.joined(separator: " + ")
+        }
+        return perSide.map(UnitMath.format).joined(separator: " + ")
+    }
+
+    /// Plate-loaded machine, the same caption as the bar's. `plates.bar` is the
+    /// carriage weight (0 for none). Two points: "45 + 25 a side · 4 plates".
+    /// One point: "45 + 45 + 25 on the peg · 3 plates". "Closest: 185 lb" when
+    /// the plates can't make it, "No plates" with nothing on.
+    public static func machinePlateLine(target: Double, plates: PlateSet, points: Int) -> String {
+        let load = PlateCalculator.load(target: target, using: plates, points: points)
+        let u = plates.unit.symbol
+        if !load.isExact { return "Closest: \(UnitMath.format(load.loaded)) \(u)" }
+        let carriage = plates.bar > 0 ? "\(UnitMath.format(plates.bar)) \(u) carriage · " : ""
+        if load.perSide.isEmpty { return plates.bar > 0 ? "Just the \(UnitMath.format(plates.bar)) \(u) carriage" : "No plates" }
+        let count = load.perSide.count * load.points
+        let counted = "\(count) \(count == 1 ? "plate" : "plates")"
+        let place = load.points == 1 ? "on the peg" : "a side"
+        return "\(carriage)\(platesText(load.perSide)) \(place) · \(counted)"
+    }
+
     /// "45 lb bar · 45 + 25 + 2.5 a side", "Just the bar" or "Closest: 185 lb" (AC 146).
     /// Past 6 a side: "45 lb bar · 45 × 7 a side", "45 lb bar · 45 × 6 + 10 a side".
     public static func plateLine(target: Double, plates: PlateSet) -> String {
@@ -74,16 +102,7 @@ public enum WeightText {
         let u = plates.unit.symbol
         if !load.isExact { return "Closest: \(UnitMath.format(load.loaded)) \(u)" }
         if load.perSide.isEmpty { return "Just the bar" }
-        let side: String
-        if load.perSide.count > maxDrawnPlates {
-            var runs: [(Double, Int)] = []
-            for p in load.perSide {
-                if let last = runs.last, last.0 == p { runs[runs.count - 1].1 += 1 } else { runs.append((p, 1)) }
-            }
-            side = runs.map { $0.1 > 1 ? "\(UnitMath.format($0.0)) × \($0.1)" : UnitMath.format($0.0) }.joined(separator: " + ")
-        } else {
-            side = load.perSide.map(UnitMath.format).joined(separator: " + ")
-        }
+        let side = platesText(load.perSide)
         return "\(UnitMath.format(plates.bar)) \(u) bar · \(side) a side"
     }
 }

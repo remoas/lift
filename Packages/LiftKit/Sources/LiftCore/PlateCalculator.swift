@@ -21,9 +21,12 @@ public struct PlateSet: Codable, Equatable, Sendable {
 }
 
 public struct PlateLoad: Equatable, Sendable {
-    /// Plates for ONE side of the bar, heaviest first.
+    /// Plates for ONE load point (one side of a bar, or the one peg), heaviest first.
     public var perSide: [Double]
-    /// Total weight actually loaded (bar + both sides).
+    /// How many load points the plates are shared across: 2 for a bar or a
+    /// two-point machine, 1 for a machine with a single peg.
+    public var points: Int = 2
+    /// Total weight actually loaded (bar or carriage + every point).
     public var loaded: Double
     /// Target minus loaded; non-zero when the target can't be made exactly.
     public var remainder: Double
@@ -37,12 +40,17 @@ public enum PlateCalculator {
     /// heaviest load that doesn't go over the target. Greedy alone gave false
     /// "Closest" results for custom sets (45/25/10: 105 a side is 10 + 10 + 10,
     /// not 25 + nothing), so greedy is only the fast path.
-    public static func load(target: Double, using set: PlateSet) -> PlateLoad {
+    ///
+    /// `points` is 2 for a barbell (and a two-point machine): the same plates on
+    /// each side. For a machine, `set.bar` is the carriage or sled's own weight
+    /// (0 when it has none). With 1, every plate goes on the one peg.
+    public static func load(target: Double, using set: PlateSet, points: Int = 2) -> PlateLoad {
+        let points = points == 1 ? 1 : 2
         guard target > set.bar else {
-            return PlateLoad(perSide: [], loaded: set.bar, remainder: target - set.bar)
+            return PlateLoad(perSide: [], points: points, loaded: set.bar, remainder: target - set.bar)
         }
         let plates = Array(Set(set.plates.filter { $0 > 0 })).sorted(by: >)
-        let perSideTarget = (target - set.bar) / 2
+        let perSideTarget = (target - set.bar) / Double(points)
 
         // Fast path: greedy, which is exact for standard sets.
         var remaining = perSideTarget
@@ -53,12 +61,12 @@ public enum PlateCalculator {
                 remaining -= plate
             }
         }
-        if abs(remaining) < 0.001 { return make(greedy, target: target, bar: set.bar) }
+        if abs(remaining) < 0.001 { return make(greedy, target: target, bar: set.bar, points: points) }
 
         // Exact search in hundredths: fewest plates for every reachable amount.
         let units = plates.map { Int(($0 * 100).rounded()) }
         let goal = Int((perSideTarget * 100).rounded(.down))
-        guard goal > 0, !units.isEmpty, goal <= 200_000 else { return make(greedy, target: target, bar: set.bar) }
+        guard goal > 0, !units.isEmpty, goal <= 200_000 else { return make(greedy, target: target, bar: set.bar, points: points) }
         var count = [Int](repeating: Int.max, count: goal + 1)
         var via = [Int](repeating: -1, count: goal + 1)
         count[0] = 0
@@ -80,12 +88,12 @@ public enum PlateCalculator {
         perSide.sort(by: >)
         // Keep greedy if the search can't do better (never "Closest" below greedy).
         if perSide.reduce(0, +) + 0.0001 < greedy.reduce(0, +) { perSide = greedy }
-        return make(perSide, target: target, bar: set.bar)
+        return make(perSide, target: target, bar: set.bar, points: points)
     }
 
-    private static func make(_ perSide: [Double], target: Double, bar: Double) -> PlateLoad {
-        let loaded = bar + 2 * perSide.reduce(0, +)
+    private static func make(_ perSide: [Double], target: Double, bar: Double, points: Int) -> PlateLoad {
+        let loaded = bar + Double(points) * perSide.reduce(0, +)
         let remainder = ((target - loaded) * 1000).rounded() / 1000
-        return PlateLoad(perSide: perSide, loaded: loaded, remainder: remainder)
+        return PlateLoad(perSide: perSide, points: points, loaded: loaded, remainder: remainder)
     }
 }

@@ -67,6 +67,9 @@ public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
     case medicineBall = "medicine_ball", sled, kettlebell, ezBar = "ez_bar", trapBar = "trap_bar"
     case smithMachine = "smith_machine", band, plate
     case other
+    // Chosen per exercise in the app (never in the seed). `.machine` stays the
+    // pin-stack machine, so every row saved before these existed keeps working.
+    case plateMachine = "plate_machine", fixedMachine = "fixed_machine"
 
     public var id: String { rawValue }
 
@@ -75,6 +78,8 @@ public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
         case .barbell: return "Barbell"
         case .dumbbell: return "Dumbbell"
         case .machine: return "Machine"
+        case .plateMachine: return "Plate-loaded machine"
+        case .fixedMachine: return "Fixed machine"
         case .cable: return "Cable"
         case .bodyweight: return "Bodyweight"
         case .medicineBall: return "Medicine ball"
@@ -92,8 +97,56 @@ public enum Equipment: String, Codable, CaseIterable, Sendable, Identifiable {
     /// The plate line applies to a loaded bar (Olympic, EZ or trap). Machines and Smith are left alone.
     public var usesPlates: Bool { self == .barbell || self == .ezBar || self == .trapBar }
 
-    /// Cable and selectorized stack machines can be logged as a pin count.
+    /// Cable and pin-stack machines can be logged as a pin count. A plate-loaded
+    /// or fixed machine has no pin, so it never offers that.
     public var allowsStackPlates: Bool { self == .cable || self == .machine }
+
+    /// Plates go on by hand and the total is worked out from them: a bar (Olympic,
+    /// EZ, trap) or a plate-loaded machine. Drives the floor, the plate line and the diagram.
+    public var loadsPlates: Bool { usesPlates || self == .plateMachine }
+
+    /// Plate-loaded machine: one load point (a peg) or two (one each side).
+    public var isPlateMachine: Bool { self == .plateMachine }
+
+    /// Pin-stack, plate-loaded and fixed machines share "Machine" in search.
+    public var isMachineFamily: Bool { self == .machine || self == .plateMachine || self == .fixedMachine }
+
+    /// What search and its filter chips see: the seed's own equipment word.
+    public var searchFamily: Equipment { isMachineFamily ? .machine : self }
+
+    /// The filter chips: the seed's words only, not the per-exercise machine kinds.
+    public static var filterCases: [Equipment] { allCases.filter { $0 != .plateMachine && $0 != .fixedMachine } }
+
+    /// The picker on an exercise, in the order Ben named them. The current
+    /// value is kept in the list so choosing never hides what it was.
+    public static func setupChoices(including current: Equipment) -> [Equipment] {
+        var list: [Equipment] = [.barbell, .plateMachine, .machine, .fixedMachine, .dumbbell, .cable, .bodyweight]
+        if !list.contains(current) { list.append(current) }
+        return list
+    }
+
+    /// New custom exercise: Ben's choices first, then the rest of the seed's words.
+    public static var creationChoices: [Equipment] {
+        let first = setupChoices(including: .other)
+        return first + allCases.filter { !first.contains($0) }
+    }
+
+    /// Name in the equipment picker. `.machine` reads as what it is: a stack with a pin.
+    public var setupLabel: String { self == .machine ? "Pin-stack machine" : label }
+
+    /// One line under each choice in the picker.
+    public var setupDetail: String {
+        switch self {
+        case .barbell: return "Plates on a bar, with the bar's weight added"
+        case .plateMachine: return "Round plates on a peg or two, no pin"
+        case .machine: return "A weight stack with a pin; can log plates, not pounds"
+        case .fixedMachine: return "A made machine with its own weight, no plates to load"
+        case .dumbbell: return "A pair or one, picked by weight"
+        case .cable: return "A cable stack; can log plates, not pounds"
+        case .bodyweight: return "Your body, with optional added weight"
+        default: return ""
+        }
+    }
 
     /// No external load needed to tick a set.
     public var allowsZeroWeight: Bool { self == .bodyweight || self == .band }

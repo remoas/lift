@@ -135,7 +135,7 @@ public enum Search {
     /// filters: A–Z, or by usage then popularity when a filter is on (§10.6).
     public static func run(_ entries: [SearchEntry], query: String, muscles: Set<MuscleGroup> = [], equipment: Set<Equipment> = []) -> [SearchHit] {
         func passes(_ e: SearchEntry) -> Bool {
-            if !equipment.isEmpty, !equipment.contains(e.equipment) { return false }
+            if !equipment.isEmpty, !equipment.contains(e.equipment.searchFamily) { return false }
             if !muscles.isEmpty, muscles.isDisjoint(with: e.primary), muscles.isDisjoint(with: e.secondary) { return false }
             return e.visible
         }
