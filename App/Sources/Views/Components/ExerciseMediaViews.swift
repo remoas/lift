@@ -241,7 +241,7 @@ struct CompactExerciseHeader: View {
 enum ExerciseHeaderText {
     /// "Barbell · Mid chest"
     @MainActor static func detail(_ ex: Exercise) -> String {
-        [ex.equipment.label, ex.primaryMuscles.first?.label].compactMap { $0 }.joined(separator: " · ")
+        [ex.equipment.setupLabel, ex.primaryMuscles.first?.label].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

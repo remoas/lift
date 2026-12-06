@@ -14,6 +14,11 @@ final class Exercise {
     var primaryMusclesRaw: String = ""
     var secondaryMusclesRaw: String = ""
     var equipmentRaw: String = Equipment.barbell.rawValue
+    /// The user's own choice of equipment (plate-loaded, pin-stack, fixed machine…).
+    /// Kept apart from `equipmentRaw` so a seed refresh can't undo it. nil = no choice.
+    var equipmentChoiceRaw: String? = nil
+    /// Plate-loaded machine: 1 = one peg, 2 = a peg each side (like a bar).
+    var plateLoadPoints: Int = 2
     /// Free text: wide, neutral, chin-up, assisted, weighted, incline 30°…
     var variant: String = ""
     /// Comma-separated search aliases ("RDL").
@@ -25,7 +30,8 @@ final class Exercise {
     var unitOverrideRaw: String?
     /// nil = the unit's default step (5 lb / 2.5 kg).
     var plateStep: Double?
-    /// Chosen bar, in `barUnit`. nil = the standard bar for this equipment (or Settings' bar).
+    /// Chosen bar, in `barUnit` (a plate-loaded machine's carriage or sled weight, 0 when none).
+    /// nil = the standard bar for this equipment (or Settings' bar).
     var barWeight: Double? = nil
     var barUnitRaw: String? = nil
     /// Log this cable or stack machine as a pin count, not lb/kg.
@@ -62,6 +68,9 @@ final class Exercise {
         self.init(id: e.rowID, name: e.name, primary: e.primaryMuscles, secondary: e.secondaryMuscles, equipment: e.equipment, variant: e.variant, aliases: e.aliases, repRange: e.repRange, isCustom: false)
         libraryID = e.id
         mediaRef = e.mediaRef
+        // First time only: a leg press opens as plate-loaded, a leg curl as a pin stack.
+        let suggested = MachineDefaults.suggested(equipment: e.equipment, id: e.id, name: e.name, variant: e.variant)
+        equipmentChoiceRaw = EquipmentSetup.chosenRaw(suggested, stored: e.equipment.rawValue)
     }
 
     /// Refresh from a newer seed. Never touches the user's note, unit, rest,
@@ -70,7 +79,7 @@ final class Exercise {
         name = e.name
         primaryMuscles = e.primaryMuscles
         secondaryMuscles = e.secondaryMuscles
-        equipment = e.equipment
+        equipmentRaw = e.equipment.rawValue   // the seed's word; a user's choice is separate
         variant = e.variant
         aliasesRaw = e.aliases.joined(separator: ",")
         mediaRef = e.mediaRef
@@ -89,8 +98,14 @@ final class Exercise {
     var aliases: [String] { aliasesRaw.split(separator: ",").map { String($0) } }
 
     var equipment: Equipment {
-        get { Equipment(rawValue: equipmentRaw) ?? .other }
-        set { equipmentRaw = newValue.rawValue }
+        get { EquipmentSetup.effective(stored: equipmentRaw, chosen: equipmentChoiceRaw) }
+        set { equipmentChoiceRaw = EquipmentSetup.chosenRaw(newValue, stored: equipmentRaw) }
+    }
+
+    /// One peg or two, for a plate-loaded machine.
+    var loadPoints: Int {
+        get { EquipmentSetup.clampPoints(plateLoadPoints) }
+        set { plateLoadPoints = EquipmentSetup.clampPoints(newValue) }
     }
 
     var loadKind: LoadKind {
@@ -175,6 +190,15 @@ final class Workout {
     }
 
     var volumeKg: Double { doneSets.filter { $0.kind != .warmup }.reduce(0) { $0 + $1.snapshot.volumeKg } }
+
+    /// What kind of day this was (from the muscles trained) and how much it moved,
+    /// for the end-of-workout comparison with the last day of the same kind.
+    var daySummary: SessionSummary {
+        let blocks = groups.map { g in
+            (primary: g.exercise.primaryMuscles, sets: g.sets.filter { $0.isDone && $0.kind != .warmup }.count)
+        }
+        return SessionSummary(id: id, start: startedAt, volumeKg: volumeKg, type: DayType.classify(blocks))
+    }
 }
 
 @Model

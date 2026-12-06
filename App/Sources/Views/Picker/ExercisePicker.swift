@@ -92,7 +92,7 @@ struct ExercisePicker: View {
             FilterGroup.Section(title: region, options: MuscleGroup.allCases.filter { $0.region == region }.map { .init(id: $0.rawValue, label: $0.label) })
         }),
         FilterGroup(id: "equipment", title: "Equipment", sections: [
-            FilterGroup.Section(title: nil, options: Equipment.allCases.map { .init(id: $0.rawValue, label: $0.label) }),
+            FilterGroup.Section(title: nil, options: Equipment.filterCases.map { .init(id: $0.rawValue, label: $0.label) }),
         ]),
     ]
 
@@ -493,7 +493,7 @@ struct CreateExerciseForm: View {
                     TextField("Name", text: $name)
                     TextField("Variant (wide, neutral, incline 30°…)", text: $variant)
                     Picker("Equipment", selection: $equipment) {
-                        ForEach(Equipment.allCases) { Text($0.label).tag($0) }
+                        ForEach(Equipment.creationChoices) { Text($0.setupLabel).tag($0) }
                     }
                     Picker("Unit", selection: $unit) {
                         Text("Use default").tag(WeightUnit?.none)

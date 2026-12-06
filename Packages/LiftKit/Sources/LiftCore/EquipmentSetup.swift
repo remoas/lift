@@ -52,3 +52,24 @@ public enum EquipmentSetup {
     /// Load points for a plate-loaded machine: one peg or two (one each side).
     public static func clampPoints(_ points: Int) -> Int { points == 1 ? 1 : 2 }
 }
+
+extension Equipment {
+    /// Short name for the button on the set editor.
+    public var shortSetupLabel: String {
+        switch self {
+        case .plateMachine: return "Plate-loaded"
+        case .machine: return "Pin stack"
+        case .fixedMachine: return "Fixed machine"
+        default: return label
+        }
+    }
+}
+
+public enum LoadPointsText {
+    /// "One point" / "Two points".
+    public static func title(_ points: Int) -> String { points == 1 ? "One point" : "Two points" }
+    /// What the choice means, under the control.
+    public static func detail(_ points: Int) -> String {
+        points == 1 ? "All the plates go on one peg." : "The same plates on each side, like a bar."
+    }
+}

@@ -22,6 +22,7 @@ struct ExerciseDetailView: View {
     @State private var selected: Date?
     /// Chart draw-on, left to right (§4); 1 at once under Reduce Motion.
     @State private var reveal: CGFloat = 0
+    @State private var showingEquipment = false
     @ScaledMetric(relativeTo: .largeTitle) private var maxSize: CGFloat = 44
 
     init(exercise: Exercise) {
@@ -190,6 +191,9 @@ struct ExerciseDetailView: View {
             if reduceMotion { reveal = 1 } else { withAnimation(.easeOut(duration: 0.8).speed(Theme.Motion.slowFactor)) { reveal = 1 } }
         }
         .onDisappear { _ = LiftStore.save(context) }
+        .sheet(isPresented: $showingEquipment) {
+            EquipmentSheet(exercise: exercise, workout: today)
+        }
         #if DEBUG
         .onAppear {
             if Fixtures.requested == "08c-exercise-bench-range" {
@@ -514,6 +518,22 @@ struct ExerciseDetailView: View {
     // MARK: Settings
 
     @ViewBuilder private var settingsRows: some View {
+        Button { showingEquipment = true } label: {
+            HStack(spacing: Theme.Spacing.s3) {
+                Text("Equipment").foregroundStyle(Theme.Colors.textPrimary)
+                Spacer(minLength: Theme.Spacing.s3)
+                Text(exercise.equipment.isPlateMachine ? "\(exercise.equipment.setupLabel) · \(LoadPointsText.title(exercise.loadPoints))" : exercise.equipment.setupLabel)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Theme.Colors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Equipment, \(exercise.equipment.setupLabel)")
         Stepper("Rep goal \(exercise.repGoal)", value: $exercise.repGoal, in: 3...30).monospacedDigit().frame(minHeight: Theme.Size.hit)
         Stepper(value: Binding(get: { exercise.restSec ?? settings.workingRestSeconds }, set: { exercise.restSec = $0 }), in: 15...600, step: 15) {
             Text("Rest \(RestCountdown.format(TimeInterval(exercise.restSec ?? settings.workingRestSeconds)))").monospacedDigit()

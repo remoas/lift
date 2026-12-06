@@ -24,6 +24,7 @@ struct SetEditorSheet: View {
     @State private var weightText = ""
     @State private var repsText = ""
     @State private var addingWeight = false
+    @State private var showingEquipment = false
 
     enum Field { case weight, reps }
 
@@ -42,7 +43,13 @@ struct SetEditorSheet: View {
         StackLoad.chrome(setUnit: entry.unit, kind: loadKind, showingAddedLoad: showWeightField, unitOverride: exercise?.unitOverride, global: settings.unit)
     }
     private var weightFieldLabel: String { loadChrome.fieldLabel }
+    /// A barbell: the bar menu and the plates a side.
     private var usesPlates: Bool { exercise?.equipment.usesPlates == true }
+    private var equipment: Equipment { exercise?.equipment ?? .other }
+    /// A bar or a plate-loaded machine: the total can't go below the bar or carriage.
+    private var loadsPlates: Bool { equipment.loadsPlates }
+    /// The equipment button shows on anything loaded; bodyweight lifts keep their own row.
+    private var showsSetup: Bool { exercise != nil && !isBodyweightLike }
     private var currentBar: Double {
         exercise?.resolvedBar(for: entry.unit, settingsBar: settings.plates(for: entry.unit).bar)
             ?? settings.plates(for: entry.unit).bar
@@ -80,6 +87,11 @@ struct SetEditorSheet: View {
         .presentationDetents(ax ? [.large] : [.height(760), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.Colors.bgRaised)
+        .sheet(isPresented: $showingEquipment, onDismiss: syncTexts) {
+            if let exercise {
+                EquipmentSheet(exercise: exercise, workout: entry.workout, editing: entry)
+            }
+        }
         .onAppear {
             if let exercise { LiftStore.normalizeLoadMode(exercise) }
             addingWeight = isBodyweightLike && entry.weight > 0
@@ -202,7 +214,7 @@ struct SetEditorSheet: View {
             // Default keeps the bar diagram between load and reps. At AX the
             // reps −/+ must stay on screen above Log set, so the bar block
             // (and the rest row) can scroll away below.
-            if usesPlates, !ax { barAndDiagram }
+            if showsSetup, !ax { setupBlock }
 
             Text("Reps").sectionLabel()
             stepperRow(minus: StepperCircle(symbol: "minus", label: "Fewer reps") { adjustReps(-1) },
@@ -224,7 +236,7 @@ struct SetEditorSheet: View {
                     .accessibilityAdjustableAction { dir in adjustReps(dir == .increment ? 1 : -1) }
             }
 
-            if usesPlates, ax { barAndDiagram }
+            if showsSetup, ax { setupBlock }
 
             if exercise != nil, entry.kind != .warmup {
                 let restLayout = ax ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.s1)) : AnyLayout(HStackLayout())
@@ -322,7 +334,29 @@ struct SetEditorSheet: View {
         .accessibilityLabel("Unit for \(exercise?.name ?? "this exercise")")
     }
 
-    @ViewBuilder private var barAndDiagram: some View {
+    /// Equipment on one line (and the bar, or where the plates go), then the plate
+    /// breakdown for a bar or a plate-loaded machine.
+    @ViewBuilder private var setupBlock: some View {
+        let layout = ax ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: Theme.Spacing.s5))
+        layout {
+            Button { showingEquipment = true } label: {
+                Text("\(equipment.shortSetupLabel) ▾")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .frame(minHeight: Theme.Size.hit)
+            }
+            .accessibilityLabel("Equipment, \(equipment.setupLabel)")
+            if usesPlates { barMenu }
+            if equipment.isPlateMachine { pointsMenu }
+        }
+        .frame(maxWidth: .infinity)
+
+        if loadsPlates, entry.weight > 0, !entry.unit.isPlates {
+            plateReadout
+        }
+    }
+
+    private var barMenu: some View {
         Menu {
             Picker("Bar", selection: barBinding) {
                 ForEach(barOptions, id: \.self) { w in
@@ -335,26 +369,48 @@ struct SetEditorSheet: View {
             Text("Bar \(UnitMath.format(currentBar)) \(entry.unit.symbol) ▾")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(Theme.Colors.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: Theme.Size.hit)
+                .frame(minHeight: Theme.Size.hit)
         }
         .accessibilityLabel("Bar, \(UnitMath.format(currentBar)) \(entry.unit.symbol)")
+    }
 
-        if entry.weight > 0 {
-            let plates = plateSet
-            VStack(spacing: Theme.Spacing.s1) {
-                let load = PlateCalculator.load(target: entry.weight, using: plates)
-                // AC 146: drawn only when exact and at most 6 a side; otherwise the caption alone.
-                if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
-                    PlateDiagram(perSide: load.perSide, unit: entry.unit)
-                }
-                Text(WeightText.plateLine(target: entry.weight, plates: plates))
-                    .font(Theme.Fonts.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
+    /// Where the plates go on a plate-loaded machine: one peg, or one each side.
+    private var pointsMenu: some View {
+        let points = exercise?.loadPoints ?? 2
+        return Menu {
+            Picker("Plates go on", selection: Binding(get: { points }, set: { exercise?.loadPoints = $0 })) {
+                Text(LoadPointsText.title(1)).tag(1)
+                Text(LoadPointsText.title(2)).tag(2)
             }
-            .frame(maxWidth: .infinity)
+        } label: {
+            Text("\(LoadPointsText.title(points)) ▾")
+                .font(.subheadline)
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .frame(minHeight: Theme.Size.hit)
         }
+        .accessibilityLabel("Plates go on, \(LoadPointsText.title(points))")
+    }
+
+    /// The same drawing and words for the bar and the machine. One load point is
+    /// a single peg; two is mirrored like the bar (AC 146: drawn only when exact
+    /// and at most 6 a point, otherwise the caption alone).
+    private var plateReadout: some View {
+        let plates = plateSet
+        let points = usesPlates ? 2 : (exercise?.loadPoints ?? 2)
+        let load = PlateCalculator.load(target: entry.weight, using: plates, points: points)
+        return VStack(spacing: Theme.Spacing.s1) {
+            if load.isExact, !load.perSide.isEmpty, load.perSide.count <= WeightText.maxDrawnPlates {
+                PlateDiagram(perSide: load.perSide, unit: entry.unit, points: points)
+            }
+            Text(usesPlates
+                 ? WeightText.plateLine(target: entry.weight, plates: plates)
+                 : WeightText.machinePlateLine(target: entry.weight, plates: plates, points: points))
+                .font(Theme.Fonts.secondary.monospacedDigit())
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
 
@@ -406,7 +462,7 @@ struct SetEditorSheet: View {
             let converted = UnitMath.convertLoadable(entry.weight, from: entry.unit, to: newUnit, step: newUnit.defaultStep)
             entry.unit = newUnit
             let bar = exercise?.resolvedBar(for: newUnit, settingsBar: settings.plates(for: newUnit).bar) ?? settings.plates(for: newUnit).bar
-            entry.weight = BarWeight.floor(converted, bar: bar, usesPlates: usesPlates)
+            entry.weight = BarWeight.floor(converted, bar: bar, usesPlates: loadsPlates)
             exercise?.unitOverride = newUnit == settings.unit ? nil : newUnit
             exercise?.plateStep = nil
             syncTexts()
@@ -430,7 +486,7 @@ struct SetEditorSheet: View {
     private func adjustWeight(_ delta: Double) {
         Haptics.step()
         let raw = max(0, UnitMath.round(entry.weight + delta, toStep: min(step, abs(delta))))
-        entry.weight = BarWeight.floor(raw, bar: currentBar, usesPlates: usesPlates)
+        entry.weight = BarWeight.floor(raw, bar: currentBar, usesPlates: loadsPlates)
         if isBodyweightLike {
             addingWeight = entry.weight > 0 || delta > 0
             if entry.weight == 0 { addingWeight = false }

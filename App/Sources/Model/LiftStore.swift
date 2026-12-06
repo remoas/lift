@@ -185,7 +185,7 @@ enum LiftStore {
         let n = max(count ?? beat.last.count, 1)
         for i in 0..<n {
             let value = i < beat.last.count ? beat.last[i] : beat.last.last
-            let weight = BarWeight.floor(value?.weight ?? start, bar: bar, usesPlates: exercise.equipment.usesPlates)
+            let weight = BarWeight.floor(value?.weight ?? start, bar: bar, usesPlates: exercise.equipment.loadsPlates)
             let set = SetEntry(order: i, exerciseOrder: exerciseOrder, kind: .working, weight: weight, unit: unit, reps: value?.reps ?? exercise.repGoal, exercise: exercise)
             set.restSeconds = rest
             context.insert(set)
@@ -225,7 +225,7 @@ enum LiftStore {
             }
             let edited: Int? = s.repsEdited ? s.reps : nil
             let v = Prefill.next(loggedThisSession: logged, target: beat.target, lastSets: beat.last, repGoal: exercise.repGoal, startingWeight: start, setIndex: i, editedReps: edited)
-            s.weight = BarWeight.floor(v.weight, bar: bar, usesPlates: exercise.equipment.usesPlates)
+            s.weight = BarWeight.floor(v.weight, bar: bar, usesPlates: exercise.equipment.loadsPlates)
             s.unit = u
             s.reps = v.reps
         }
@@ -257,6 +257,42 @@ enum LiftStore {
             prefill(exercise, in: workout, globalUnit: globalUnit, settingsBar: settingsBar)
         }
         editing?.unit = unit
+    }
+
+    /// Change an exercise's equipment (the picker on the set editor and the exercise).
+    /// Whatever no longer means the same thing is reset: a pin count on something
+    /// with no pin, and a saved bar that would read as a carriage (or the reverse).
+    /// Unlogged sets never sit below the new floor. Logged sets are never touched.
+    static func setEquipment(_ exercise: Exercise, to new: Equipment, in workout: Workout?, globalUnit: WeightUnit, settingsBar: Double? = nil, editing: SetEntry? = nil) {
+        let old = exercise.equipment
+        guard new != old else { return }
+        let change = EquipmentSetup.change(from: old, to: new, logAsPlates: exercise.logAsPlates)
+        if change.clearsLogAsPlates {
+            // Back to a weight first, while the old equipment still allows the switch.
+            setLogAsPlates(exercise, false, in: workout, globalUnit: globalUnit, settingsBar: settingsBar, editing: editing)
+        }
+        exercise.equipment = new
+        if change.clearsBar {
+            exercise.barWeight = nil
+            exercise.barUnit = nil
+        }
+        normalizeLoadMode(exercise)
+        // Typed weights stay. Unlogged sets only move up to the new floor (the carriage or bar).
+        let unit = editing?.unit ?? exercise.unit(global: globalUnit)
+        let bar = exercise.resolvedBar(for: unit, settingsBar: settingsBar)
+        let open = (workout?.allSets ?? []).filter { $0.exercise === exercise && !$0.isDone } + ((editing.map { [$0] } ?? []).filter { !$0.isDone })
+        for s in open where s.weight > 0 || new.loadsPlates {
+            s.weight = BarWeight.floor(s.weight, bar: bar, usesPlates: new.loadsPlates)
+        }
+    }
+
+    /// A plate-loaded machine's carriage or sled weight (0 = none). Unlogged sets
+    /// never sit below it; logged sets keep their number.
+    static func setCarriage(_ exercise: Exercise, _ weight: Double, unit: WeightUnit, in workout: Workout?, editing: SetEntry? = nil) {
+        exercise.barWeight = weight
+        exercise.barUnit = unit
+        let open = (workout?.allSets ?? []).filter { $0.exercise === exercise && !$0.isDone && $0.unit == unit } + ((editing.map { [$0] } ?? []).filter { !$0.isDone && $0.unit == unit })
+        for s in open where s.weight < weight { s.weight = weight }
     }
 
     /// Persist a plates unit-override left over from before the flag, so the

@@ -8,11 +8,32 @@ import LiftCore
 struct PlateDiagram: View {
     let perSide: [Double]
     let unit: WeightUnit
+    /// 2 = both sides of a bar or two-point machine, mirrored. 1 = the one peg of a
+    /// single-point machine: a base, then the plates stacked on it.
+    var points: Int = 2
     static let perRow = 6
 
     var body: some View {
-        row(Array(perSide.prefix(Self.perRow)))
-            .accessibilityHidden(true)
+        Group {
+            if points == 1 { peg(Array(perSide.prefix(Self.perRow))) } else { row(Array(perSide.prefix(Self.perRow))) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// One load point: the peg is a short bar leaving a base; the heaviest plate sits against it.
+    private func peg(_ plates: [Double]) -> some View {
+        ZStack {
+            Capsule().fill(Theme.Colors.controlStroke).frame(height: 6)
+            HStack(spacing: 2) {
+                Spacer(minLength: 0)
+                RoundedRectangle.smooth(3).fill(Theme.Colors.textSecondary).frame(width: 14, height: 64)
+                ForEach(Array(plates.enumerated()), id: \.offset) { _, p in plate(p) }
+                collar
+                Color.clear.frame(width: 28, height: 1)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 64)
     }
 
     private func row(_ plates: [Double]) -> some View {

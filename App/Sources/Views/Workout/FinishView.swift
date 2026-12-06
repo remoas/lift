@@ -205,28 +205,32 @@ struct FinishView: View {
         }
     }
 
-    /// Volume of the last session of each of these same exercises.
-    private var previousVolumeKg: Double? {
-        var total = 0.0, any = false
-        for g in loggedGroups {
-            let last = LiftStore.lastSessionSets(for: g.exercise, excluding: workout).filter { $0.kind != .warmup }
-            if !last.isEmpty { any = true }
-            total += last.reduce(0) { $0 + $1.snapshot.volumeKg }
-        }
-        return any ? total : nil
+    /// This workout against the last finished one of the same kind of day (legs with
+    /// legs, push with push). Never against a different kind, however recent.
+    private var volumeComparison: VolumeComparison {
+        VolumeComparison.make(current: workout.daySummary, history: savedWorkouts.map(\.daySummary))
     }
 
-    /// QA nit 7 / AC 150: the happy-path lede compares with the last time.
+    /// QA nit 7 / AC 150: the happy-path lede compares with the last same-type day.
     private var comparison: String {
-        guard let prev = previousVolumeKg, prev > 0 else { return "." }
-        let word = workout.volumeKg >= prev ? "up" : "down"
-        return ", \(volumeText(workout.volumeKg)) moved, \(word) from \(volumeNumber(prev)) last time."
+        Self.glueTail(volumeComparison.ledeTail(format: volumeText))
     }
 
     private var volumeDetail: String {
-        guard let prev = previousVolumeKg, prev > 0 else { return "First time on these, so this is the number to beat" }
-        let word = workout.volumeKg >= prev ? "Up" : "Down"
-        return "\(word) from \(volumeNumber(prev)) the last time you did these"
+        Self.glueTail(volumeComparison.detail(format: volumeText))
+    }
+
+    /// Balanced line breaks: the last two spaces become non-breaking, so a wrapped
+    /// line never ends on a lone "Nov" or "lb)".
+    static func glueTail(_ text: String) -> String {
+        var chars = Array(text)
+        var glued = 0
+        var i = chars.count - 1
+        while i >= 0, glued < 2 {
+            if chars[i] == " " { chars[i] = "\u{00A0}"; glued += 1 }
+            i -= 1
+        }
+        return String(chars)
     }
 
     @ViewBuilder private var healthLine: some View {
