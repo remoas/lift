@@ -301,6 +301,13 @@ enum Fixtures {
                 workout = b.latestFinished(containing: "pullups")
             case "10c-history-pullup-belt":
                 workout = b.beltPullUps(daysAgo: 2, reps: 8)
+            case "01h-log-home":
+                // The newest history session is ~3 days back, so on a Monday or
+                // Tuesday it falls in last week and Log home says "No days trained
+                // this week" (UI test, Mon 7 Dec). This frame needs one this week.
+                let weekStart = Week.start(of: Date())
+                let today = Date().addingTimeInterval(-2 * 3600)
+                b.session(Builder.push, at: max(today, weekStart.addingTimeInterval(3600)), bump: 0)
             default: break
             }
         }

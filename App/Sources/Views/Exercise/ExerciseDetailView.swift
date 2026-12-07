@@ -139,7 +139,7 @@ struct ExerciseDetailView: View {
                             .onSubmit { _ = LiftStore.save(context) }
                             .frame(minHeight: Theme.Size.hit)
                     }
-                    if !logged.isEmpty { card("History") { history } }
+                    if !logged.isEmpty { card("History") { history }.id("exercise-detail-history") }
                     card("Settings for this exercise") { settingsRows }
                 }
                 .screenMargins()
@@ -199,6 +199,11 @@ struct ExerciseDetailView: View {
             if Fixtures.requested == "08c-exercise-bench-range" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     proxy.scrollTo("exercise-detail-range", anchor: .bottom)
+                }
+            }
+            if Fixtures.requested == "ss04-start-side-history" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    proxy.scrollTo("exercise-detail-history", anchor: .center)
                 }
             }
             if Fixtures.requested == "24a-media-video-scrolled" {
