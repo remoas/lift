@@ -7,7 +7,13 @@ import LiftCore
 /// selected with `-LiftFixture <frame>`, backed by an in-memory store and a
 /// throwaway defaults suite, so the shipped app never contains demo data.
 enum Fixtures {
-    static let frames = [
+    static let frames: [String] = {
+        var all = baseFrames
+        for extra in [platesFrames, redesignFrames, equipmentFrames, startSideFrames, FoodFixtures.frames, coachFrames] { all += extra }
+        return all
+    }()
+
+    static let baseFrames = [
         "01-log-empty", "01i-log-empty-fallback", "01j-log-empty-reduce-motion", "01b-log-active", "01c-target-hit", "01d-stale-saved-toast",
         "03-workout", "04-rest", "05-set-editor", "06-pr-banner", "07-finish", "08-exercise",
         "10-history", "11-settings", "12-history-empty", "13-first-workout", "14-health-error", "15-restoring",
@@ -21,7 +27,7 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + platesFrames + redesignFrames + equipmentFrames + startSideFrames + FoodFixtures.frames + coachFrames
+    ]
 
     /// Per-exercise equipment (plate-loaded, pin-stack, fixed) and the same-day-type Finish comparison
     /// (scripts/equipment-screenshots.sh).
