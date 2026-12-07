@@ -137,6 +137,7 @@ final class WorkoutSession {
             saveError = "Couldn't save that set. Try again."
             return
         }
+        if let ex = set.exercise { noteSuggestedStartSide(for: ex) }
         if let ex = set.exercise, !wasHit, targetHit(for: ex) { Haptics.step() }
         lastLoggedExercise = set.exercise
         detectRecords(set)
@@ -456,6 +457,43 @@ final class WorkoutSession {
         exercise.repGoal = min(max(goal, 3), 30)
         LiftStore.prefill(exercise, in: workout, globalUnit: settings.unit, settingsBar: settingsBar(for: exercise))
         save()
+    }
+
+    // MARK: Start side (one arm at a time)
+
+    struct StartSideState: Equatable {
+        /// Today's side: what was noted, else the suggestion. nil = nothing yet (Off).
+        let shown: BodySide?
+        /// The setting prompts (Always left, Always right, Alternate).
+        let prompts: Bool
+    }
+
+    /// nil when the exercise isn't done one arm at a time.
+    func startSide(for exercise: Exercise) -> StartSideState? {
+        guard exercise.oneArmAtATime else { return nil }
+        let mode = exercise.startSideMode
+        let last = mode == .alternate ? LiftStore.lastStartSide(for: exercise, before: workout) : nil
+        let suggested = StartSide.suggested(oneArm: true, mode: mode, lastStarted: last)
+        let recorded = LiftStore.recordedStartSide(for: exercise, in: workout)
+        return StartSideState(shown: StartSide.shown(recorded: recorded, suggested: suggested), prompts: mode != .off)
+    }
+
+    /// One tap: swaps today's side (or, in Off, notes Left first). Saved at once.
+    func swapStartSide(for exercise: Exercise) {
+        let next = StartSide.tapped(startSide(for: exercise)?.shown)
+        LiftStore.setStartSide(next, for: exercise, in: workout, context: context)
+    }
+
+    /// Off mode: notes the side tapped for today.
+    func pickStartSide(_ side: BodySide, for exercise: Exercise) {
+        LiftStore.setStartSide(side, for: exercise, in: workout, context: context)
+    }
+
+    /// The first logged set keeps the prompt's side, so Alternate has it next time.
+    private func noteSuggestedStartSide(for exercise: Exercise) {
+        guard let state = startSide(for: exercise), state.prompts, let side = state.shown,
+              LiftStore.recordedStartSide(for: exercise, in: workout) == nil else { return }
+        LiftStore.setStartSide(side, for: exercise, in: workout, context: context)
     }
 
     func refreshBests() { bestIDs = LiftStore.bestSetIDs(in: workout) }

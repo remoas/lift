@@ -21,12 +21,15 @@ enum Fixtures {
         "05b-set-editor-bodyweight", "05c-set-editor-add-weight",
         "07b-finish-pullup", "08b-exercise-pullup", "08c-exercise-bench-range", "08d-exercise-pendulum-range",
         "10b-history-pullup", "10c-history-pullup-belt",
-    ] + platesFrames + redesignFrames + equipmentFrames + FoodFixtures.frames + coachFrames
+    ] + platesFrames + redesignFrames + equipmentFrames + startSideFrames + FoodFixtures.frames + coachFrames
 
     /// Per-exercise equipment (plate-loaded, pin-stack, fixed) and the same-day-type Finish comparison
     /// (scripts/equipment-screenshots.sh).
     static let equipmentFrames = ["eq01-equipment-picker", "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack",
                                   "eq05-finish-legs", "eq06-finish-first-of-type", "eq07-exercise-settings"]
+
+    /// One arm at a time and Start side (scripts/start-side-screenshots.sh).
+    static let startSideFrames = ["ss01-start-side-setting", "ss02-start-side-prompt", "ss03-start-side-off", "ss04-start-side-history"]
 
     /// Coach prototype (scripts/coach-screenshots.sh). co-00 uses the real
     /// availability gate (no Coach tab on a simulator); the rest use the
@@ -127,6 +130,29 @@ enum Fixtures {
                 for d in [12, 9, 5, 2] { b.session(["seated-dumbbell-press"], at: cal.date(byAdding: .day, value: -d, to: Date())!, bump: 0) }
             }
             switch frame {
+            case _ where Fixtures.startSideFrames.contains(frame):
+                // Ben's examples: Cable Lateral Raise (Alternate; last time started
+                // on the right, so today says left) and Cable Crossover (Off).
+                let cal = Calendar.current
+                if let lat = b.exercise("cable-lateral-raise"), let fly = b.exercise("cable-crossover") {
+                    lat.oneArmAtATime = true
+                    lat.startSideMode = .alternate
+                    fly.oneArmAtATime = true
+                    let older = b.session(["cable-lateral-raise"], at: cal.date(byAdding: .day, value: -7, to: Date())!, bump: 0)
+                    LiftStore.setStartSide(.left, for: lat, in: older, context: b.context)
+                    let last = b.session(["cable-lateral-raise", "cable-crossover"], at: cal.date(byAdding: .day, value: -3, to: Date())!, bump: 0)
+                    LiftStore.setStartSide(.right, for: lat, in: last, context: b.context)
+                    LiftStore.setStartSide(.left, for: fly, in: last, context: b.context)
+                    // ss03: the same exercises with Start side Off (the default).
+                    if frame == "ss03-start-side-off" { lat.startSideMode = .off }
+                    if frame == "ss01-start-side-setting" {
+                        exercise = lat
+                    } else if frame == "ss04-start-side-history" {
+                        exercise = lat
+                    } else {
+                        workout = b.active(["cable-lateral-raise", "cable-crossover"], doneSets: 0)
+                    }
+                }
             case "eq01-equipment-picker", "eq07-exercise-settings":
                 if let ex = b.exercise("leg-press") { ex.loadPoints = 2 }
                 exercise = b.exercise("leg-press")
@@ -292,6 +318,7 @@ enum Fixtures {
             "deadlift": (315, 5), "pullups": (0, 9), "bent-over-row": (155, 8), "face-pull": (40, 12), "barbell-curl": (70, 9),
             "barbell-squat": (245, 6), "romanian-deadlift": (205, 8), "leg-press": (360, 10), "leg-curl": (90, 10), "calf-raises": (180, 12), "seated-dumbbell-press": (50, 10),
             "pendulum-row": (180, 10), "assisted-pull-up": (40, 8),
+            "cable-lateral-raise": (15, 12), "cable-crossover": (25, 12),
         ]
 
         func exercise(_ id: String) -> Exercise? {
@@ -523,7 +550,8 @@ struct FixtureRoot: View {
         case _ where FoodFixtures.opensFood: RootView(initialTab: .food)
         case "01b-log-active", "01c-target-hit", "03-workout", "04-rest", "05-set-editor", "05b-set-editor-bodyweight", "05c-set-editor-add-weight", "06-pr-banner", "13-first-workout", "19-reorder", "rec-pr", "01e-log-pullup", "01f-log-pullup-belt", "01g-pullup-belt-hit", "05d-set-editor-heavy", "04b-rest-full", "04c-rest-food",
              "p01-log-plates", "p02-log-plates-empty", "p03-set-editor-plates", "p03b-set-editor-weight", "p04-log-plates-large", "p05-log-plates-long-name",
-             "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack":
+             "eq02-editor-plate-two", "eq03-editor-plate-one", "eq04-editor-pin-stack",
+             "ss02-start-side-prompt", "ss03-start-side-off":
             if let w = Fixtures.workout { RootView(workout: w) }
         case "07-finish", "07b-finish-pullup", "25-finish-sets-left", "eq05-finish-legs", "eq06-finish-first-of-type":
             if let w = Fixtures.workout { FinishView(workout: w, onDone: {}) }
@@ -538,9 +566,9 @@ struct FixtureRoot: View {
                         .navigationDestination(for: UUID.self) { _ in ExerciseDetailView(exercise: ex) }
                 }
             }
-        case "eq01-equipment-picker":
+        case "eq01-equipment-picker", "ss01-start-side-setting":
             if let ex = Fixtures.exercise { EquipmentSheetFixture(exercise: ex) }
-        case "eq07-exercise-settings":
+        case "eq07-exercise-settings", "ss04-start-side-history":
             if let ex = Fixtures.exercise {
                 NavigationStack(path: .constant([ex.id])) {
                     Theme.Colors.bgCanvas

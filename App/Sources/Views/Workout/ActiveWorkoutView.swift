@@ -325,6 +325,9 @@ struct ActiveWorkoutView: View {
                 .accessibilityLabel("\(ex.name) options")
             }
             targetLine(beat, ex: ex, unit: session.unit(for: ex), hit: hit)
+            if let side = session.startSide(for: ex) {
+                StartSideChip(state: side, onSwap: { session.swapStartSide(for: ex) }, onPick: { session.pickStartSide($0, for: ex) })
+            }
             if repGoalFor == ex.id {
                 HStack {
                     Stepper("Rep goal \(ex.repGoal)", value: Binding(get: { ex.repGoal }, set: { session.setRepGoal(for: ex, $0) }), in: 3...30)

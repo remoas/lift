@@ -216,6 +216,9 @@ struct WorkoutDetailView: View {
                     HStack(spacing: Theme.Spacing.s3) {
                         ExerciseThumb(mediaRef: g.exercise.mediaRef, primary: g.exercise.primaryMuscles, side: Theme.Size.thumbSmall)
                         Text(g.exercise.name).font(.headline).foregroundStyle(Theme.Colors.textPrimary)
+                        if let side = g.sets.lazy.compactMap({ $0.startSideRaw.flatMap(BodySide.init(rawValue:)) }).first {
+                            Text("· \(StartSide.historyLabel(side))").font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                        }
                     }
                     .textCase(nil)
                     .padding(.vertical, Theme.Spacing.s1)

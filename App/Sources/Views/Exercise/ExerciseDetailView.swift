@@ -507,7 +507,13 @@ struct ExerciseDetailView: View {
         return ForEach(Array(workouts), id: \.id) { w in
             let sets = (byWorkout[w.id] ?? []).sorted { $0.order < $1.order }
             VStack(alignment: .leading, spacing: 2) {
-                Text(w.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.body).foregroundStyle(Theme.Colors.textPrimary)
+                HStack(spacing: Theme.Spacing.s2) {
+                    Text(w.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.body).foregroundStyle(Theme.Colors.textPrimary)
+                    if let side = sets.lazy.compactMap({ $0.startSideRaw.flatMap(BodySide.init(rawValue:)) }).first {
+                        Text(StartSide.historyLabel(side)).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                            .accessibilityLabel("\(side.title) first")
+                    }
+                }
                 Text(sets.map { LoadText.pair(weight: $0.weight, unit: $0.unit, reps: $0.reps, kind: exercise.loadKind, style: exercise.loadKind == .loaded ? .tightest : .full) }.joined(separator: ", "))
                     .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
             }
@@ -517,12 +523,20 @@ struct ExerciseDetailView: View {
 
     // MARK: Settings
 
+    /// "Pin-stack machine · One arm" / "Plate-loaded machine · Two points".
+    private var equipmentSummary: String {
+        var parts = [exercise.equipment.setupLabel]
+        if exercise.equipment.isPlateMachine { parts.append(LoadPointsText.title(exercise.loadPoints)) }
+        if exercise.oneArmAtATime { parts.append("One arm") }
+        return parts.joined(separator: " · ")
+    }
+
     @ViewBuilder private var settingsRows: some View {
         Button { showingEquipment = true } label: {
             HStack(spacing: Theme.Spacing.s3) {
                 Text("Equipment").foregroundStyle(Theme.Colors.textPrimary)
                 Spacer(minLength: Theme.Spacing.s3)
-                Text(exercise.equipment.isPlateMachine ? "\(exercise.equipment.setupLabel) · \(LoadPointsText.title(exercise.loadPoints))" : exercise.equipment.setupLabel)
+                Text(equipmentSummary)
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)

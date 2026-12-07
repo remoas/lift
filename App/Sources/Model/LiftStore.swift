@@ -138,6 +138,46 @@ enum LiftStore {
         return sets.filter { $0.workout === latest }.sorted { $0.order < $1.order }
     }
 
+    // MARK: Start side (one arm at a time)
+
+    /// The side noted on this workout's sets of this exercise, if any.
+    static func recordedStartSide(for exercise: Exercise, in workout: Workout) -> BodySide? {
+        workout.allSets.filter { $0.exercise === exercise }.lazy.compactMap { $0.startSideRaw.flatMap(BodySide.init(rawValue:)) }.first
+    }
+
+    /// The side noted on the most recent earlier session of this exercise that
+    /// noted one (finished workouts, or a back-log being edited).
+    static func lastStartSide(for exercise: Exercise, before workout: Workout) -> BodySide? {
+        let earlier = (exercise.sets ?? []).filter {
+            !$0.isDeleted && $0.modelContext != nil && $0.workout != nil && $0.workout !== workout
+                && ($0.workout?.endedAt != nil) && ($0.workout?.startedAt ?? .distantFuture) <= workout.startedAt
+                && $0.startSideRaw != nil
+        }
+        let latest = earlier.compactMap(\.workout).max { $0.startedAt < $1.startedAt }
+        guard let latest else { return nil }
+        return recordedStartSide(for: exercise, in: latest)
+    }
+
+    /// At Finish: a one-arm exercise whose Start side prompts, logged but never
+    /// tapped, keeps the side the prompt showed, so Alternate knows it next time.
+    static func recordSuggestedStartSides(_ workout: Workout) {
+        for g in workout.groups where g.exercise.oneArmAtATime && g.sets.contains(where: \.isDone) {
+            let ex = g.exercise
+            guard recordedStartSide(for: ex, in: workout) == nil else { continue }
+            let last = ex.startSideMode == .alternate ? lastStartSide(for: ex, before: workout) : nil
+            if let side = StartSide.suggested(oneArm: true, mode: ex.startSideMode, lastStarted: last) {
+                for s in g.sets { s.startSideRaw = side.rawValue }
+            }
+        }
+    }
+
+    /// Notes (or, with nil, clears) the side this workout's exercise was started on,
+    /// on every one of its sets here.
+    static func setStartSide(_ side: BodySide?, for exercise: Exercise, in workout: Workout, context: ModelContext) {
+        for s in workout.allSets where s.exercise === exercise { s.startSideRaw = side?.rawValue }
+        _ = save(context)
+    }
+
     // MARK: Starting
 
     /// A new blank workout: today's log. Its clock starts at the first logged set.
@@ -359,10 +399,12 @@ enum LiftStore {
         let id: UUID, order: Int, exerciseOrder: Int, kind: SetKind, weight: Double, unit: WeightUnit
         let reps: Int, isDone: Bool, doneAt: Date?, completedAt: Date?, note: String, source: String
         let repMin: Int, repMax: Int, rest: Int, repsEdited: Bool
+        let startSide: String?
         init(_ s: SetEntry) {
             id = s.id; order = s.order; exerciseOrder = s.exerciseOrder; kind = s.kind; weight = s.weight; unit = s.unit
             reps = s.reps; isDone = s.isDone; doneAt = s.doneAt; completedAt = s.completedAt; note = s.note; source = s.source
             repMin = s.repMin; repMax = s.repMax; rest = s.restSeconds; repsEdited = s.repsEdited
+            startSide = s.startSideRaw
         }
 
         func makeEntry(exercise: Exercise) -> SetEntry {
@@ -377,6 +419,7 @@ enum LiftStore {
             s.repMax = repMax
             s.restSeconds = rest
             s.repsEdited = repsEdited
+            s.startSideRaw = startSide
             return s
         }
     }
@@ -429,6 +472,7 @@ enum LiftStore {
         set.repMin = template?.repMin ?? exercise.repMin
         set.repMax = template?.repMax ?? exercise.repMax
         set.restSeconds = template?.restSeconds ?? exercise.restSec ?? 120
+        set.startSideRaw = existing.lazy.compactMap(\.startSideRaw).first
         context.insert(set)
         set.workout = workout
         _ = save(context)
@@ -469,6 +513,7 @@ enum LiftStore {
             PhoneSync.shared.setLocalRest(nil)
             RestActivityController.shared.end()
         }
+        recordSuggestedStartSides(workout)
         for set in workout.allSets where !set.isDone { delete(set, context: context) }
         workout.endedAt = workout.isBackLog ? max(workout.startedAt.addingTimeInterval(60), workout.doneSets.compactMap(\.doneAt).max() ?? workout.startedAt) : date
         _ = save(context)

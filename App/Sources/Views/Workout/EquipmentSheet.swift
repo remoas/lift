@@ -31,6 +31,7 @@ struct EquipmentSheet: View {
                     Text(exercise.name).font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                oneArmOptions
                 let choices = Equipment.setupChoices(including: equipment)
                 VStack(spacing: 0) {
                     ForEach(Array(choices.enumerated()), id: \.element) { i, choice in
@@ -85,6 +86,34 @@ struct EquipmentSheet: View {
         .accessibilityLabel(choice.setupLabel)
         .accessibilityValue(choice == equipment ? "Selected" : "")
         .accessibilityAddTraits(choice == equipment ? [.isSelected] : [])
+    }
+
+    /// One arm at a time, and which side Lift suggests starting on.
+    @ViewBuilder private var oneArmOptions: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s3) {
+            Toggle(isOn: Binding(get: { exercise.oneArmAtATime }, set: { exercise.oneArmAtATime = $0; Haptics.step() })) {
+                Text("One arm at a time").font(.body).foregroundStyle(Theme.Colors.textPrimary)
+            }
+            .tint(Theme.Colors.success)
+            .frame(minHeight: Theme.Size.hit)
+            if exercise.oneArmAtATime {
+                HStack {
+                    Text("Start side").font(.body).foregroundStyle(Theme.Colors.textPrimary)
+                    Spacer()
+                    Picker("Start side", selection: Binding(get: { exercise.startSideMode }, set: { exercise.startSideMode = $0; Haptics.step() })) {
+                        ForEach(StartSideMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                }
+                .frame(minHeight: Theme.Size.hit)
+                Text(exercise.startSideMode.detail)
+                    .font(Theme.Fonts.secondary).foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.s4)
+        .padding(.vertical, Theme.Spacing.s2)
+        .cardSurface()
     }
 
     @ViewBuilder private var plateOptions: some View {

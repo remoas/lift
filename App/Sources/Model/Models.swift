@@ -30,6 +30,10 @@ final class Exercise {
     var unitOverrideRaw: String?
     /// nil = the unit's default step (5 lb / 2.5 kg).
     var plateStep: Double?
+    /// "One arm at a time" (cable fly, cable lateral raise…). Off by default.
+    var oneArmAtATime: Bool = false
+    /// "Start side" for a one-arm exercise: off (default), always_left, always_right, alternate.
+    var startSideModeRaw: String = StartSideMode.off.rawValue
     /// Chosen bar, in `barUnit` (a plate-loaded machine's carriage or sled weight, 0 when none).
     /// nil = the standard bar for this equipment (or Settings' bar).
     var barWeight: Double? = nil
@@ -148,6 +152,11 @@ final class Exercise {
     }
 
     var repRange: ClosedRange<Int> { min(repMin, repMax)...max(repMin, repMax) }
+
+    var startSideMode: StartSideMode {
+        get { StartSideMode.parse(startSideModeRaw) }
+        set { startSideModeRaw = newValue.rawValue }
+    }
 }
 
 @Model
@@ -229,6 +238,10 @@ final class SetEntry {
     /// `doneAt` it is never made up (back-logged workouts and sets from before
     /// this field leave it nil), so Coach only matches these to heart rate.
     var completedAt: Date?
+    /// Which side this workout's exercise was started on, one arm at a time
+    /// ("left" / "right"). Kept on every set of that exercise in that workout, so
+    /// deleting one set doesn't lose it. nil = not noted.
+    var startSideRaw: String? = nil
     var workout: Workout?
     var exercise: Exercise?
 

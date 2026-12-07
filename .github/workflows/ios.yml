@@ -60,6 +60,10 @@ on:
         description: "Coach prototype frames (co-00 real availability gate; co-01..04 mocked replies, labelled on screen)"
         type: boolean
         default: false
+      start_side_shots:
+        description: "One arm at a time: Start side setting, logging prompt (Alternate), Off mode and history, light and dark"
+        type: boolean
+        default: false
       redesign_frames:
         description: "Redesign frames to shoot, space-separated (empty = the phase 1-3 set plus AX3)"
         type: string
@@ -210,6 +214,15 @@ jobs:
         if: ${{ !cancelled() && inputs.equipment_shots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 20
         run: scripts/equipment-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/equipment
+      - name: Start side screenshots
+        if: ${{ !cancelled() && inputs.start_side_shots && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
+        timeout-minutes: 20
+        run: scripts/start-side-screenshots.sh build/dd/Build/Products/Debug-iphonesimulator/Lift.app screenshots-review/start-side
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && inputs.start_side_shots }}
+        with:
+          name: start-side-screenshots
+          path: screenshots-review/start-side/
       - name: Clip credit and Acknowledgements screenshots
         if: ${{ !cancelled() && inputs.credit && hashFiles('build/dd/Build/Products/Debug-iphonesimulator/Lift.app/Info.plist') != '' }}
         timeout-minutes: 15
