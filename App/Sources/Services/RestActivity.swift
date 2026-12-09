@@ -92,13 +92,16 @@ final class RestActivityController {
                                            body: LocalizedStringResource(stringLiteral: "\(state.exercise), \(state.load)"),
                                            sound: .default)
             enqueue { await a.update(content, alertConfiguration: alert) }
-            var settled = state
-            settled.highlight = false
-            let after = ActivityContent(state: settled, staleDate: nil)
             pending = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(RestActivityPolicy.highlightSeconds))
                 guard !Task.isCancelled else { return }
-                self?.enqueue { await a.update(after) }
+                self?.enqueue {
+                    // Built from what the Activity shows now, so a stepper tap during
+                    // the highlight isn't undone by this older copy.
+                    var settled = a.content.state
+                    settled.highlight = false
+                    await a.update(ActivityContent(state: settled, staleDate: nil))
+                }
             }
         } else {
             enqueue { await a.update(content) }
@@ -155,15 +158,25 @@ final class RestActivityController {
         guard let a = live else { return }
         Haptics.step()
         var state = a.content.state
-        state.reps = min(99, max(1, state.reps + delta))
+        let due = currentDue().flatMap { $0.isDone ? nil : $0 }
+        let base = LockScreenReps.stepperBase(dueReps: due?.reps, dueEdited: due?.repsEdited ?? false, activityReps: state.reps)
+        let chosen = LockScreenReps.clamp(base + delta)
+        // Save the choice on the due set now, so Log set (and any rebuild of the
+        // Activity) reads it even if this Activity update hasn't landed yet.
+        if let due, let container {
+            if chosen != due.reps { due.repsEdited = true }
+            due.reps = chosen
+            _ = LiftStore.save(container.mainContext)
+        }
+        state.reps = chosen
         let stale: Date? = state.phase == .resting ? state.end : nil
         enqueue { await a.update(ActivityContent(state: state, staleDate: stale)) }
     }
 
     func logSet() {
         guard let due = dueSet(), !due.needsWeight else { return }
-        if let reps = live?.content.state.reps {
-            let chosen = min(99, max(1, reps))
+        if let chosen = LockScreenReps.repsToLog(dueReps: due.reps, dueEdited: due.repsEdited,
+                                                 activityReps: live?.content.state.reps) {
             if chosen != due.reps { due.repsEdited = true }
             due.reps = chosen
         }
@@ -279,12 +292,16 @@ final class RestActivityController {
         let logged = working.filter(\.isDone).map { SetTarget(weight: UnitMath.convert($0.weight, from: $0.unit, to: unit), reps: $0.reps) }
         let edited: Int? = (due?.repsEdited == true) ? due?.reps : nil
         let rule = Prefill.next(loggedThisSession: logged, target: beat.target, lastSets: beat.last, repGoal: ex.repGoal, setIndex: index, editedReps: edited)
-        var reps = rule.reps
-        // Keep a stepper value the user already chose if this is the same due set.
-        if let live, live.content.state.setNumber == due.flatMap({ d in working.firstIndex { $0 === d } }).map({ $0 + 1 }),
-           phase != .resting, live.content.state.exercise == name {
-            reps = live.content.state.reps
-        }
+        // Keep a stepper value the user already chose if this is the same due set,
+        // in every phase: a rest that ended while Lift was suspended still stores
+        // `.resting` (the system only marks the Activity stale), and the Lock Screen
+        // shows Rest over with the stepper then.
+        let dueNumber = due.flatMap { d in working.firstIndex { $0 === d } }.map { $0 + 1 }
+        let sameDueSet = live.map { $0.content.state.setNumber == dueNumber && $0.content.state.exercise == name } ?? false
+        let reps = LockScreenReps.displayedReps(ruleReps: rule.reps,
+                                                dueReps: due?.reps, dueEdited: due?.repsEdited ?? false,
+                                                activityReps: live?.content.state.reps,
+                                                activityShowsSameDueSet: sameDueSet)
         let lastWeight = justLogged?.weight ?? lastTime?.weight
         let lastReps = justLogged?.reps ?? lastTime?.reps
         return RestActivityAttributes.ContentState(
